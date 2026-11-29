@@ -646,6 +646,11 @@ Blöcke, frühere Einträge des Generators werden ersetzt. Die Übersicht darunt
   <dt><code>%WINDIR%\\Setup\\Scripts</code> nach Abschluss löschen</dt><dd>Räumt auf, erschwert aber die Fehlersuche.</dd>
   <dt>Installationsordner nach Abschluss löschen</dt><dd>Entfernt Skripte, Installer und <code>Diagnose.ps1</code>; der Ordner <code>Logs</code> bleibt erhalten.</dd>
   <dt>Abschlussmeldung anzeigen</dt><dd>Zeigt am Ende ein Meldungsfenster mit dem Pfad der Protokolle. Sichtbar nur, wenn Phase 2 im Benutzerkontext läuft (RunOnce oder FirstLogonCommands) – als SYSTEM kann Windows kein Fenster auf den Desktop bringen.</dd>
+  <dt>Installationsbericht erstellen</dt><dd>Am Ende der letzten Phase entsteht <code>Installationsbericht.html</code>
+  (auf dem öffentlichen Desktop und im Protokollordner) sowie <code>Installationsbericht.md</code> im Protokollordner:
+  Rechner und Windows-Version, jeder Schritt beider Phasen mit Ergebnis, jede Anwendung mit Quelle (Offline-Cache oder
+  online) und Ergebnis, installiertes Office und die konfigurierten Tweaks, Komponenten, Treiber, Dateien und Profile.
+  Läuft die letzte Phase im Benutzerkontext, öffnet sich der Bericht gleich.</dd>
 </dl>
 
 <h3>ISO-Abbild</h3>
@@ -1332,6 +1337,11 @@ product key.</p>
   <dt>Delete <code>%WINDIR%\\Setup\\Scripts</code> when done</dt><dd>Tidies up, but makes troubleshooting harder.</dd>
   <dt>Delete the installation folder when done</dt><dd>Removes scripts, installers and <code>Diagnose.ps1</code>; the <code>Logs</code> folder is kept.</dd>
   <dt>Show a completion message</dt><dd>Shows a message box with the log path at the end. Only visible when phase 2 runs in the user context (RunOnce or FirstLogonCommands) – as SYSTEM Windows cannot put a window on the desktop.</dd>
+  <dt>Create an installation report</dt><dd>At the end of the last phase <code>Installationsbericht.html</code> (on the
+  public desktop and in the log folder) and <code>Installationsbericht.md</code> (log folder) are created: computer and
+  Windows version, every step of both phases with its result, every application with its source (offline cache or
+  online) and result, the installed Office and the configured tweaks, components, drivers, files and profiles. If the last
+  phase runs in the user context, the report opens right away.</dd>
 </dl>
 
 <h3>ISO image</h3>

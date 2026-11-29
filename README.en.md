@@ -44,6 +44,9 @@ unpack the ZIP and open `index.html`. Inside the package the screenshots are lin
   over and installed appropriately; Chocolatey is installed on demand. Export
   produces a `.ubundle` again that UniGetUI can read back. The package list can
   be sorted by clicking a column header; the installation order stays as it is.
+* **Installation report** – at the end of the installation `Installationsbericht.html`
+  on the desktop (and as Markdown in the log folder): every step, every application
+  with its source (offline cache/online), Office and the configuration.
 * **Offline cache** – download the setup files of the WinGet packages in advance and
   put them on the medium; installing then needs no download, not even a network.
   Running the cache script again only downloads newer versions (see below).

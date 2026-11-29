@@ -30,7 +30,7 @@ if (!out) { console.error('Aufruf: node tools/emit-scripts.js <Zielordner>'); pr
 const ctx = { console, TextDecoder, TextEncoder, BigInt, Blob };
 ctx.window = ctx;
 vm.createContext(ctx);
-for (const f of ['i18n.js', 'catalog.js', 'importers.js', 'templates.js']) {
+for (const f of ['version.js', 'i18n.js', 'catalog.js', 'importers.js', 'templates.js']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'js', f), 'utf8'), ctx, { filename: f });
 }
 const { Importers, Catalog, Templates } = ctx;
@@ -49,7 +49,7 @@ function base() {
     formatVersion: 1,
     meta: { name: 'Test' },
     paths: { installRoot: 'C:\\Install', zipRoot: 'both' },
-    options: { transcript: true, selfDelete: false, cleanupInstall: false, toastOnFinish: false,
+    options: { transcript: true, selfDelete: false, cleanupInstall: false, toastOnFinish: false, report: true,
       phase2Runner: 'task', finish: 'none', trigger: 'both', configSet: true, configSetMode: 'new' },
     unattend: { xml: null, name: '', info: null },
     apps: { enabled: true, phase: 'firstlogon', method: 'individual', retries: 2, packageTimeoutMin: 15,

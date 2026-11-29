@@ -45,6 +45,9 @@ ZIP entpacken, `index.html` öffnen. Im Paket sind die Screenshots nur verlinkt.
   Beim Export entsteht wieder ein `.ubundle`, das UniGetUI einlesen kann.
   Die Paketliste lässt sich per Klick auf den Spaltenkopf sortieren; die
   Installationsreihenfolge bleibt davon unberührt.
+* **Installationsbericht** – am Ende der Installation `Installationsbericht.html`
+  auf dem Desktop (und als Markdown im Protokollordner): jeder Schritt, jede
+  Anwendung samt Quelle (Offline-Cache/online), Office und die Konfiguration.
 * **Offline-Cache** – die Setup-Dateien der WinGet-Pakete vorab laden und mit aufs
   Medium nehmen; installiert wird dann ohne Download, auch ohne Netzwerk.
   Ein erneuter Lauf des Cache-Skripts lädt nur neuere Versionen (siehe unten).

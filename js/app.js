@@ -30,7 +30,7 @@
       paths: { installRoot: 'C:\\Install', zipRoot: 'both' },
       options: {
         transcript: true, selfDelete: false, cleanupInstall: false,
-        toastOnFinish: false, phase2Runner: 'task', finish: 'none', trigger: 'both', configSet: true,
+        toastOnFinish: false, report: true, phase2Runner: 'task', finish: 'none', trigger: 'both', configSet: true,
         configSetMode: 'new'
       },
       unattend: { xml: null, name: '', info: null },
@@ -185,6 +185,7 @@
     ['setSelfDelete', 'options.selfDelete', 'bool'],
     ['setKeepInstall', 'options.cleanupInstall', 'bool'],
     ['setToastOnFinish', 'options.toastOnFinish', 'bool'],
+    ['setReport', 'options.report', 'bool'],
     ['setConfigSetMode', 'options.configSetMode', 'text'],
     ['isoNoPrompt', 'iso.noPrompt', 'bool'],
     ['answerEnabled', 'answer.enabled', 'bool'],
@@ -546,6 +547,22 @@
     st.textContent = lines.join('\n');
   }
 
+  /*  Text in die Zwischenablage; ohne Clipboard-API (aeltere Browser,
+      fehlender Fokus) ueber ein unsichtbares Textfeld. */
+  async function copyToClipboard(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) { /* weiter mit dem Rueckfall */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e) { return false; }
+  }
+
   async function saveOfficeSourceScript() {
     const text = '\uFEFF' + Templates.officeDownloadScript(state);
     const handle = await pickSaveTarget('Download-Quelle.ps1', { id: 'oem-office-script', description: 'PowerShell', accept: { 'text/plain': ['.ps1'] } });
@@ -554,9 +571,11 @@
       if (handle) { const w = await handle.createWritable(); await w.write(text); await w.close(); }
       else download(new Blob([text], { type: 'text/plain' }), 'Download-Quelle.ps1');
     } catch (e) { toast(F('Speichern fehlgeschlagen: {0}', e.message), 'err'); return; }
+    const copied = await copyToClipboard('powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1');
     alert(T('Download-Quelle.ps1 gespeichert.\n\nIn einer PowerShell in diesem Ordner ausführen:\n\n    powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1\n\n' +
       'Es lädt das Office Deployment Tool und Office mit den Produkten und Sprachen der Configuration.xml in den Ordner „Office-Quelle“ daneben. ' +
-      'Erneut ausgeführt holt es nur eine neuere Version und entfernt die alte. Danach hier „Office-Quelle einlesen“ wählen und den Ordner „Office-Quelle“ angeben.'));
+      'Erneut ausgeführt holt es nur eine neuere Version und entfernt die alte. Danach hier „Office-Quelle einlesen“ wählen und den Ordner „Office-Quelle“ angeben.') +
+      (copied ? '\n\n' + T('Der Befehl liegt schon in der Zwischenablage – im Explorer im Ordner des Skripts per Rechtsklick „In Terminal öffnen“ wählen und mit Strg+V einfügen.') : ''));
   }
 
   /* Ordner per <input webkitdirectory> - das Ordner-Handle liesse .exe/.dll beim Auflisten weg. */
@@ -601,9 +620,11 @@
       if (handle) { const w = await handle.createWritable(); await w.write(text); await w.close(); }
       else download(new Blob([text], { type: 'text/plain' }), 'Update-AppCache.ps1');
     } catch (e) { toast(F('Speichern fehlgeschlagen: {0}', e.message), 'err'); return; }
+    const copied = await copyToClipboard('powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1');
     alert(T('Update-AppCache.ps1 gespeichert.\n\nIn einer PowerShell in diesem Ordner ausführen:\n\n    powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1\n\n' +
       'Es lädt fehlende und neuere Setup-Dateien in den Ordner „Cache“ daneben (unveränderte bleiben liegen) und entfernt Pakete, die nicht mehr in der Liste stehen. ' +
-      'Danach hier „Cache-Ordner einlesen“ wählen und den Ordner „Cache“ angeben.'));
+      'Danach hier „Cache-Ordner einlesen“ wählen und den Ordner „Cache“ angeben.') +
+      (copied ? '\n\n' + T('Der Befehl liegt schon in der Zwischenablage – im Explorer im Ordner des Skripts per Rechtsklick „In Terminal öffnen“ wählen und mit Strg+V einfügen.') : ''));
   }
 
   /*  Cache-Ordner einlesen ueber <input webkitdirectory>: die Schnittstelle mit

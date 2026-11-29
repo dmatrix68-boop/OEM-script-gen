@@ -15,7 +15,8 @@
        und die Werte aus samples/Beispiel.reg zuruecklesen; dasselbe Modul aus
        "voll" ausfuehren (alle Tweaks, Default-Profil einbinden); Diagnose.ps1
        laufen lassen; Install-Apps.ps1 aus "cache" mit einem vorbereiteten
-       Offline-Cache (cmd.exe als Installer, Abhaengigkeit als ZIP).
+       Offline-Cache (cmd.exe als Installer, Abhaengigkeit als ZIP), danach
+       Install.ps1 aus "cache" mit Installationsbericht.
        Nur auf einem Wegwerf-System (CI-Runner) verwenden -
        die Tweaks aendern das System.  #>
 param(
@@ -257,6 +258,21 @@ if ($Functional) {
         elseif (-not (Test-Path -LiteralPath (Join-Path $mark 'app.txt'))) { Fail 'cache: Paket aus dem Cache wurde nicht ausgefuehrt' }
         elseif (-not (Test-Path -LiteralPath (Join-Path $mark 'dep.txt'))) { Fail 'cache: Abhaengigkeit (ZIP) aus dem Cache wurde nicht ausgefuehrt' }
         else { Ok 'cache: Paket und Abhaengigkeit aus dem Offline-Cache installiert' }
+
+        # 4f. Install.ps1 komplett (Manuell): Installationsbericht mit Ablauf und Anwendungen
+        $main = Join-Path (Split-Path -Parent (Split-Path -Parent $apps)) 'Install.ps1'
+        $code = Invoke-Isolated $main @('-Phase', 'Manual')
+        $logDir = Join-Path (Split-Path -Parent $main) 'Logs'
+        $mdReport = Join-Path $logDir 'Installationsbericht.md'
+        if ($code -ne 0) { Fail ('cache: Install.ps1 Exitcode ' + $code) }
+        elseif (-not (Test-Path -LiteralPath $mdReport) -or -not (Test-Path -LiteralPath (Join-Path $logDir 'Installationsbericht.html'))) { Fail 'Installationsbericht fehlt' }
+        else {
+            $text = Get-Content -LiteralPath $mdReport -Raw -Encoding UTF8
+            $want = @('OEM-Installation durchgef', '| Manuell | Anwendungen | OK |', '| Testpaket | OemTest.App | Offline-Cache | 1.0 | OK |', 'OEM Script Generator', 'Dirk M')
+            $missing = @($want | Where-Object { -not $text.Contains($_) })
+            if ($missing.Count) { Fail ('Installationsbericht ohne: ' + ($missing -join ' / ')); Write-Host $text }
+            else { Ok 'Installationsbericht (Markdown und HTML) mit Ablauf und Anwendungen' }
+        }
         Remove-Item -LiteralPath $mark -Recurse -Force -ErrorAction SilentlyContinue
     }
 

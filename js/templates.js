@@ -661,6 +661,206 @@ function Invoke-OemProcess {
     return mods;
   }
 
+  /* ---------- Installationsbericht ---------- */
+
+  const REPORT_SCRIPT = `
+<#  Installationsbericht: Ergebnisse aller Phasen (ergebnis-*.json), der
+    Anwendungen (apps-ergebnis.json), installiertes Office und die
+    Konfiguration aus dem Generator - als Markdown im Protokollordner und als
+    HTML (dort und auf dem oeffentlichen Desktop). #>
+function New-OemReport {
+    $esc = { param($t) [System.Net.WebUtility]::HtmlEncode([string]$t) }
+    $md = { param($t) ([string]$t).Replace('|', '\\|').Replace([string][char]10, ' ').Replace([string][char]13, '') }
+    $sections = New-Object System.Collections.ArrayList
+
+    <# Rechner #>
+    $os = $null
+    try { $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop } catch { }
+    $cv = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction SilentlyContinue
+    $win = if ($os) { $os.Caption } else { [Environment]::OSVersion.VersionString }
+    if ($cv -and $cv.DisplayVersion) { $win += ' ' + $cv.DisplayVersion }
+    if ($cv -and $cv.CurrentBuild) { $win += (' (Build {0}.{1})' -f $cv.CurrentBuild, $cv.UBR) }
+    $kv = [ordered]@{
+        'Computer'      = $env:COMPUTERNAME
+        'Windows'       = $win
+        'Abgeschlossen' = (Get-Date).ToString('dd.MM.yyyy HH:mm')
+        'Projekt'       = $ReportMeta.Projekt
+    }
+    [void]$sections.Add(@{ Title = ''; Kind = 'kv'; Rows = $kv })
+
+    <# Ablauf je Phase #>
+    $rows = New-Object System.Collections.ArrayList
+    $ok = 0; $all = 0
+    foreach ($ph in @('Setup', 'FirstLogon', 'Manual')) {
+        $f = Join-Path $Global:OemLogDir ('ergebnis-' + $ph + '.json')
+        if (-not (Test-Path -LiteralPath $f)) { continue }
+        try { $r = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json } catch { continue }
+        $label = switch ($ph) { 'Setup' { 'Phase 1' } 'FirstLogon' { 'Phase 2' } default { 'Manuell' } }
+        foreach ($m in @($r.Module)) {
+            if (-not $m) { continue }
+            $all++; if ($m.Erfolg) { $ok++ }
+            [void]$rows.Add(@($label, $m.Modul, $(if ($m.Erfolg) { 'OK' } else { 'FEHLER' })))
+        }
+    }
+    if ($rows.Count) {
+        [void]$sections.Add(@{ Title = 'Ablauf'; Kind = 'table'; Head = @('Phase', 'Schritt', 'Ergebnis'); Rows = $rows
+            Text = ('{0} von {1} Schritten erfolgreich.' -f $ok, $all) })
+    }
+
+    <# Anwendungen #>
+    $af = Join-Path $Global:OemLogDir 'apps-ergebnis.json'
+    if (Test-Path -LiteralPath $af) {
+        try {
+            $apps = @(Get-Content -LiteralPath $af -Raw -Encoding UTF8 | ConvertFrom-Json)
+            $rows = New-Object System.Collections.ArrayList
+            foreach ($a in $apps) {
+                if (-not $a) { continue }
+                [void]$rows.Add(@($a.Name, $a.Id, $a.Quelle, $a.Version, $(if ($a.Erfolg) { 'OK' } else { 'FEHLER' })))
+            }
+            $n = @($apps | Where-Object { $_.Erfolg }).Count
+            $c = @($apps | Where-Object { $_.Erfolg -and $_.Quelle -eq 'Offline-Cache' }).Count
+            [void]$sections.Add(@{ Title = 'Anwendungen'; Kind = 'table'; Head = @('Anwendung', 'Paket-ID', 'Quelle', 'Version', 'Ergebnis'); Rows = $rows
+                Text = ('{0} von {1} Paketen installiert, davon {2} aus dem Offline-Cache.' -f $n, $apps.Count, $c) })
+        } catch { }
+    }
+
+    <# Office #>
+    $c2r = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Office\\ClickToRun\\Configuration' -ErrorAction SilentlyContinue
+    if ($c2r -and $c2r.ProductReleaseIds) {
+        $o = [ordered]@{ 'Produkte' = ($c2r.ProductReleaseIds -replace ',', ', '); 'Version' = $c2r.VersionToReport; 'Architektur' = $c2r.Platform }
+        if ($c2r.UpdateChannel) { $o['Kanal'] = $c2r.UpdateChannel }
+        [void]$sections.Add(@{ Title = 'Microsoft Office'; Kind = 'kv'; Rows = $o })
+    }
+
+    <# Konfiguration aus dem Generator #>
+    if (@($ReportConfig | Where-Object { @($_.Eintraege).Count -gt 0 }).Count) { [void]$sections.Add(@{ Title = 'Konfiguration'; Kind = 'heading' }) }
+    foreach ($cfg in $ReportConfig) {
+        $items = @($cfg.Eintraege)
+        if ($items.Count -eq 0) { continue }
+        [void]$sections.Add(@{ Title = ('{0} ({1})' -f $cfg.Bereich, $items.Count); Kind = 'list'; Items = $items; Level = 3 })
+    }
+
+    [void]$sections.Add(@{ Title = 'Protokolle'; Kind = 'text'; Text = $Global:OemLogDir })
+
+    <# ---- Markdown ---- #>
+    $out = New-Object System.Text.StringBuilder
+    [void]$out.AppendLine('# OEM-Installation durchgeführt').AppendLine()
+    foreach ($s in $sections) {
+        if ($s.Title -and $s.Kind -eq 'list') { [void]$out.AppendLine('### ' + $s.Title).AppendLine() }
+        elseif ($s.Title) { [void]$out.AppendLine('## ' + $s.Title).AppendLine() }
+        switch ($s.Kind) {
+            'kv' {
+                [void]$out.AppendLine('| | |').AppendLine('|---|---|')
+                foreach ($k in $s.Rows.Keys) { [void]$out.AppendLine(('| **{0}** | {1} |' -f (& $md $k), (& $md $s.Rows[$k]))) }
+            }
+            'table' {
+                [void]$out.AppendLine('| ' + (($s.Head | ForEach-Object { & $md $_ }) -join ' | ') + ' |')
+                [void]$out.AppendLine('|' + ((1..$s.Head.Count | ForEach-Object { '---' }) -join '|') + '|')
+                foreach ($r in $s.Rows) { [void]$out.AppendLine('| ' + (($r | ForEach-Object { & $md $_ }) -join ' | ') + ' |') }
+                if ($s.Text) { [void]$out.AppendLine().AppendLine($s.Text) }
+            }
+            'list' { foreach ($i in $s.Items) { [void]$out.AppendLine('- ' + (& $md $i)) } }
+            'text' { [void]$out.AppendLine('\`' + $s.Text + '\`') }
+        }
+        [void]$out.AppendLine()
+    }
+    [void]$out.AppendLine('---').AppendLine()
+    [void]$out.AppendLine(('Erstellt mit **{0} {1}** von {2} - {3}  ' -f $ReportMeta.Generator, $ReportMeta.Version, $ReportMeta.Autor, $ReportMeta.Url))
+    [void]$out.AppendLine(('Skripte erzeugt am {0}. Privates Projekt ohne Gewähr.' -f $ReportMeta.Erzeugt))
+
+    <# ---- HTML ---- #>
+    $h = New-Object System.Text.StringBuilder
+    [void]$h.Append('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">')
+    [void]$h.Append('<title>OEM-Installation - ' + (& $esc $env:COMPUTERNAME) + '</title><style>')
+    [void]$h.Append(':root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--mut:#5d6677;--line:#e2e5ea;--acc:#3b6cf6;--ok:#1f8f4e;--err:#c0392b}')
+    [void]$h.Append('@media (prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1c2027;--fg:#e6e9ef;--mut:#9aa3b2;--line:#2c323c;--acc:#7c9cff;--ok:#4cc38a;--err:#ff7b6b}}')
+    [void]$h.Append('body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",system-ui,sans-serif}')
+    [void]$h.Append('main{max-width:980px;margin:0 auto;padding:32px 20px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 10px}h3{font-size:15px;margin:18px 0 6px}')
+    [void]$h.Append('.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px}table{border-collapse:collapse;width:100%}')
+    [void]$h.Append('th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600;font-size:13px}')
+    [void]$h.Append('.ok{color:var(--ok);font-weight:600}.err{color:var(--err);font-weight:600}.mut{color:var(--mut)}code{font-family:Consolas,monospace}')
+    [void]$h.Append('ul{margin:4px 0 0;padding-left:20px}footer{margin-top:32px;color:var(--mut);font-size:13px}a{color:var(--acc)}</style></head><body><main>')
+    [void]$h.Append('<h1>OEM-Installation durchgef&uuml;hrt</h1><p class="mut">' + (& $esc $env:COMPUTERNAME) + '</p>')
+    $cell = { param($v) $t = & $esc $v; if ($v -eq 'OK') { '<span class="ok">OK</span>' } elseif ($v -eq 'FEHLER') { '<span class="err">FEHLER</span>' } else { $t } }
+    foreach ($s in $sections) {
+        if ($s.Title) { [void]$h.Append($(if ($s.Kind -eq 'list') { '<h3>' } else { '<h2>' }) + (& $esc $s.Title) + $(if ($s.Kind -eq 'list') { '</h3>' } else { '</h2>' })) }
+        switch ($s.Kind) {
+            'kv' {
+                [void]$h.Append('<div class="card"><table>')
+                foreach ($k in $s.Rows.Keys) { [void]$h.Append('<tr><th style="width:180px">' + (& $esc $k) + '</th><td>' + (& $esc $s.Rows[$k]) + '</td></tr>') }
+                [void]$h.Append('</table></div>')
+            }
+            'table' {
+                [void]$h.Append('<div class="card"><table><tr>' + (($s.Head | ForEach-Object { '<th>' + (& $esc $_) + '</th>' }) -join '') + '</tr>')
+                foreach ($r in $s.Rows) { [void]$h.Append('<tr>' + (($r | ForEach-Object { '<td>' + (& $cell $_) + '</td>' }) -join '') + '</tr>') }
+                [void]$h.Append('</table></div>')
+                if ($s.Text) { [void]$h.Append('<p class="mut">' + (& $esc $s.Text) + '</p>') }
+            }
+            'list' { [void]$h.Append('<ul>' + (($s.Items | ForEach-Object { '<li>' + (& $esc $_) + '</li>' }) -join '') + '</ul>') }
+            'text' { [void]$h.Append('<p><code>' + (& $esc $s.Text) + '</code></p>') }
+        }
+    }
+    [void]$h.Append('<footer>Erstellt mit <b>' + (& $esc ($ReportMeta.Generator + ' ' + $ReportMeta.Version)) + '</b> von ' + (& $esc $ReportMeta.Autor))
+    [void]$h.Append(' &middot; <a href="' + (& $esc $ReportMeta.Url) + '">' + (& $esc $ReportMeta.Url) + '</a><br>')
+    [void]$h.Append('Skripte erzeugt am ' + (& $esc $ReportMeta.Erzeugt) + '. Privates Projekt ohne Gew&auml;hr.</footer></main></body></html>')
+
+    $utf8 = New-Object System.Text.UTF8Encoding $true
+    $mdFile = Join-Path $Global:OemLogDir 'Installationsbericht.md'
+    $htmlFile = Join-Path $Global:OemLogDir 'Installationsbericht.html'
+    [IO.File]::WriteAllText($mdFile, $out.ToString(), $utf8)
+    [IO.File]::WriteAllText($htmlFile, $h.ToString(), $utf8)
+    Write-Log ('Installationsbericht: ' + $htmlFile)
+    $desktop = $null
+    if ($env:PUBLIC) {
+        $desktop = Join-Path $env:PUBLIC 'Desktop\\OEM-Installationsbericht.html'
+        try { Copy-Item -LiteralPath $htmlFile -Destination $desktop -Force -ErrorAction Stop }
+        catch { Write-Log ('Bericht nicht auf den Desktop kopiert: ' + $_.Exception.Message) -Level Warn; $desktop = $null }
+    }
+    return $(if ($desktop) { $desktop } else { $htmlFile })
+}
+`;
+
+  /*  Was der Generator konfiguriert hat - steht im Bericht unter den
+      Ergebnissen. Nur Bereiche, deren Modul tatsaechlich laeuft. */
+  function reportConfig(st) {
+    const mods = new Set(moduleList(st, 'setup').concat(moduleList(st, 'firstlogon')).map((m) => m[0]));
+    const out = [];
+    const sec = (name, items) => { if (items.length) out.push([name, items]); };
+    if (mods.has('Install-Apps.ps1') && st.apps.method === 'import') {
+      sec('Anwendungen (winget import)', st.apps.items.filter((p) => p.enabled && p.id).map((p) => (p.name || p.id) + ' (' + p.id + ')'));
+    }
+    if (mods.has('Set-Tweaks.ps1')) {
+      sec('System-Tweaks', Catalog.TWEAKS.filter((t) => st.tweaks.selected.includes(t.id)).map((t) => t.label)
+        .concat((st.tweaks.regFiles || []).filter((f) => f.enabled).map((f) => 'Registry-Datei ' + f.name)));
+    }
+    if (mods.has('Remove-Bloatware.ps1')) sec('Entfernte Apps (Bloatware)', Catalog.BLOAT.filter((b) => st.bloat.selected.includes(b.id)).map((b) => b.name));
+    if (mods.has('Install-Features.ps1')) sec('Windows-Komponenten', Catalog.FEATURES.filter((f) => st.features.selected.includes(f.id)).map((f) => f.label));
+    if (st.drivers && st.drivers.enabled) sec('Treiber', st.drivers.items.filter((d) => d.enabled).map((d) => d.name));
+    sec('Eigene Dateien', st.files.items.filter((f) => f.enabled).map((f) => f.target + (f.run ? ' (ausgeführt)' : '')));
+    sec('Profile (Win-ProfileKit)', activeProfiles(st).map((p) => profileFile(p) + (p.user ? ' für ' + p.user : '')));
+    return out;
+  }
+
+  function reportBlock(st) {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = pad(now.getDate()) + '.' + pad(now.getMonth() + 1) + '.' + now.getFullYear() + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+    const cfg = reportConfig(st).map(([name, items]) => '    [pscustomobject]@{ Bereich = ' + psq(name) + '; Eintraege = @(' + items.map(psq).join(', ') + ') }');
+    return toCRLF(`
+$ReportMeta = [ordered]@{
+    Projekt   = ${psq(st.meta.name || '-')}
+    Generator = 'OEM Script Generator'
+    Version   = ${psq(global.APP_VERSION || '')}
+    Autor     = 'Dirk Müller'
+    Url       = 'https://github.com/dmatrix68-boop/OEM-script-gen'
+    Erzeugt   = ${psq(stamp)}
+}
+$ReportConfig = @(
+${cfg.join('\n')}
+)
+`) + toCRLF(REPORT_SCRIPT);
+  }
+
   function installMain(st) {
     const setupMods = moduleList(st, 'setup');
     const logonMods = moduleList(st, 'firstlogon');
@@ -793,6 +993,7 @@ $steps = switch ($Phase) {
 if ($Only) { $steps = $steps | Where-Object { $Only -contains $_.Script } }
 
 $results = @()
+$runStart = Get-Date
 foreach ($step in $steps) {
     if (-not $step) { continue }
     $path = Join-Path $scriptRoot ('Modules\\' + $step.Script)
@@ -808,6 +1009,11 @@ Write-Log '--- Zusammenfassung'
 foreach ($r in $results) {
     Write-Log ('{0,-32} {1}' -f $r.Modul, $(if ($r.Erfolg) { 'OK' } else { 'FEHLER' }))
 }
+<# Fuer den Installationsbericht am Ende der letzten Phase #>
+try {
+    $phaseResult = [ordered]@{ Phase = $Phase; Start = $runStart.ToString('s'); Ende = (Get-Date).ToString('s'); Module = @($results) }
+    $phaseResult | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Global:OemLogDir ('ergebnis-' + $Phase + '.json')) -Encoding UTF8
+} catch { Write-Log ('Ergebnis der Phase nicht gespeichert: ' + $_.Exception.Message) -Level Warn }
 
 Clear-OemRunning -Key $markerKey -Name $runningName
 
@@ -858,12 +1064,25 @@ if ($Phase -eq 'Setup') {
       }
     }
 
+    if (st.options.report !== false) {
+      const last = needPhase2 ? "$Phase -eq 'FirstLogon' -or $Phase -eq 'Manual'" : "$Phase -eq 'Setup' -or $Phase -eq 'Manual'";
+      s += reportBlock(st) + toCRLF(`
+$reportFile = $null
+if (${last}) {
+    try { $reportFile = New-OemReport } catch { Write-Log ('Installationsbericht nicht erstellt: ' + $_.Exception.Message) -Level Warn }
+    <# Im Benutzerkontext gleich anzeigen; als SYSTEM (geplante Aufgabe) sieht ihn niemand. #>
+    if ($reportFile -and -not (Test-OemSystem)) { try { Start-Process -FilePath $reportFile } catch { } }
+}
+`);
+    }
+
     s += toCRLF(`
 if ($Phase -eq 'FirstLogon' -or $Phase -eq 'Manual') {
 `);
     if (st.options.toastOnFinish) {
       s += toCRLF(`    try {
         $msg = 'Die automatische Einrichtung ist abgeschlossen. Protokolle: ' + $Global:OemLogDir
+        if ($reportFile) { $msg += [Environment]::NewLine + 'Bericht: ' + $reportFile }
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show($msg, 'OEM Setup', 'OK', 'Information') | Out-Null
     } catch { }
@@ -1723,6 +1942,7 @@ function Get-WingetFehlertext {
 
 Write-Log ('Zu installierende Pakete: ' + $packages.Count)
 $failed = @()
+$appResults = @{}
 $index  = 0
 
 foreach ($pkg in $packages) {
@@ -1736,6 +1956,7 @@ ${useCache ? `    if ($pkg.Manager -eq 'winget') {
             $script:CacheDone[$pkg.Id.ToLowerInvariant()] = $true
             if (Install-OemCached -Entry $cache -Override $pkg.Override -Custom $pkg.Custom) {
                 Write-Log ('OK (Cache): ' + $pkg.Name)
+                $appResults[$pkg.Id] = @{ Quelle = 'Offline-Cache'; Version = [string]$cache.Version }
                 $fromCache++
                 continue
             }
@@ -1818,6 +2039,7 @@ ${useCache ? `    if ($pkg.Manager -eq 'winget') {
     }
     if ($ok) {
         Write-Log ('OK: ' + $pkg.Name)
+        $appResults[$pkg.Id] = @{ Quelle = ($pkg.Manager + ' (online)'); Version = '' }
     } else {
         Write-Log ('FEHLGESCHLAGEN: ' + $pkg.Name) -Level Error
         $failed += $pkg.Name + $(if ($timedOut) { ' (Zeitlimit)' } else { '' })
@@ -1825,7 +2047,17 @@ ${useCache ? `    if ($pkg.Manager -eq 'winget') {
 }
 
 ${useCache ? `if ($fromCache) { Write-Log ('Aus dem Offline-Cache installiert: {0} Pakete.' -f $fromCache) }
-` : ''}if ($failed.Count -gt 0) {
+` : ''}<# Ergebnis je Paket fuer den Installationsbericht #>
+try {
+    $appReport = @(foreach ($p in $packages) {
+        $r = $appResults[$p.Id]
+        [pscustomobject]@{ Name = $p.Name; Id = $p.Id; Manager = $p.Manager
+            Quelle = $(if ($r) { $r.Quelle } else { '' }); Version = $(if ($r) { $r.Version } else { '' }); Erfolg = [bool]$r }
+    })
+    ConvertTo-Json -InputObject $appReport -Depth 3 | Set-Content -LiteralPath (Join-Path $Global:OemLogDir 'apps-ergebnis.json') -Encoding UTF8
+} catch { Write-Log ('apps-ergebnis.json nicht geschrieben: ' + $_.Exception.Message) -Level Warn }
+
+if ($failed.Count -gt 0) {
     Write-Log ('Nicht installiert: ' + ($failed -join ', ')) -Level Error
     $failed | Set-Content -LiteralPath (Join-Path $Global:OemLogDir 'apps-fehlgeschlagen.txt') -Encoding UTF8
     # Weiterreichen, sonst stuende in der Zusammenfassung trotzdem OK.

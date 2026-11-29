@@ -98,6 +98,7 @@
     'office-quelle-aktualisieren': 'Update Office source …',
     'office-quelle-einlesen': 'Load Office source',
     'office-quelle-verwerfen': 'Discard loaded source',
+    'installationsbericht-erstellen': 'Create an installation report (HTML on the desktop, Markdown in the log folder)',
     'apps-cache-schalter': 'Download setup files in advance (offline cache)',
     'apps-cache-intro': 'The browser may not download the installers itself – a script on a Windows PC with winget 1.8 or newer does that. '
       + '<b>Update cache</b> saves <code>Update-AppCache.ps1</code> with the current package list; when run, it downloads new and newer setup files '
@@ -1089,6 +1090,8 @@
       'Download-Quelle.ps1 saved.\n\nRun it in a PowerShell in that folder:\n\n    powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1\n\nIt downloads the Office Deployment Tool and Office with the products and languages of the Configuration.xml into the folder “Office-Quelle” next to it. Run again, it only fetches a newer version and removes the old one. Then choose “Load Office source” here and select the folder “Office-Quelle”.',
     'In diesem Ordner liegt keine Office-Quelle (Office\\Data fehlt) – erst Download-Quelle.ps1 ausführen.': 'This folder contains no Office source (Office\\Data is missing) – run Download-Quelle.ps1 first.',
     'Office-Quelle „{0}“ eingelesen{1}.': 'Office source “{0}” loaded{1}.',
+    'Der Befehl liegt schon in der Zwischenablage – im Explorer im Ordner des Skripts per Rechtsklick „In Terminal öffnen“ wählen und mit Strg+V einfügen.':
+      'The command is already on the clipboard – in Explorer, right-click inside the script\'s folder, choose “Open in Terminal” and paste it with Ctrl+V.',
     /* Offline-Cache */
     'Cache: Store-Paket, nur online': 'Cache: Store package, online only',
     'Cache: fehlt – online': 'Cache: missing – online',
