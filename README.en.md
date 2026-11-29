@@ -690,5 +690,5 @@ same tag. Adjust the version number in `js/version.js` first – the build scrip
 stops if it does not match the tag.
 
 ```bash
-git tag v2.2 && git push origin v2.2
+git tag v2.3 && git push origin v2.3
 ```
