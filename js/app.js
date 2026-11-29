@@ -55,7 +55,7 @@
       drivers: { enabled: false, phase: 'setup', timeoutMin: 10, items: [] },
       files: { items: [] },
       /* Win-ProfileKit: profilekit.exe und .pkprofile-Dateien (nur im ZIP, nicht in der Projektdatei) */
-      profiles: { enabled: false, phase1Windows: true, exe: null, exePresent: false, items: [] },
+      profiles: { enabled: false, phase1Windows: true, exe: null, exePresent: false, exeSrc: null, items: [] },
       custom: { cmdEnabled: true, cmd: '', psEnabled: true, psPhase: 'setup', ps: '' },
       iso: { noPrompt: false },
       /* Antwortdatei-Designer (js/ug, Port des Schneegans-Generators) */
@@ -1008,17 +1008,25 @@
 
   /* ---------------- Win-ProfileKit-Profile ---------------- */
 
-  async function addProfileFile(file) {
+  /*  src: gemerkte Quelle (siehe "Quellen merken") - beim Laden des Projekts
+      werden Profil und profilekit.exe darueber wieder eingebunden. */
+  async function applyProfileFile(item, file) {
+    const info = await Importers.parsePkProfile(new Uint8Array(await file.arrayBuffer()));
+    Object.assign(item, {
+      profileName: info.name, sourceUser: info.sourceUser, sourceMachine: info.sourceMachine,
+      modules: info.modules, blob: file, blobPresent: true
+    });
+    return info;
+  }
+
+  async function addProfileFile(file, src) {
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const info = await Importers.parsePkProfile(bytes);
       const name = file.name.replace(/\.pkprofile$/i, '');
       const existing = state.profiles.items.find((p) => p.name.toLowerCase() === name.toLowerCase());
       const item = existing || { name, user: '', enabled: true };
-      Object.assign(item, {
-        profileName: info.name, sourceUser: info.sourceUser, sourceMachine: info.sourceMachine,
-        modules: info.modules, blob: file, blobPresent: true
-      });
+      const info = await applyProfileFile(item, file);
+      item.src = src || null;
+      srcState.delete(item);
       if (!existing) state.profiles.items.push(item);
       state.profiles.enabled = true;
       syncInputs();
@@ -1026,6 +1034,39 @@
     } catch (e) {
       toast(F('{0}: {1}', file.name, e.message), 'err');
     }
+  }
+
+  async function setProfileExe(file, src) {
+    state.profiles.exe = file; state.profiles.exePresent = true;
+    state.profiles.exeSrc = src || null;
+    srcState.delete(state.profiles);
+    /* Version anzeigen, damit sichtbar ist, welche profilekit.exe ins Paket geht */
+    try { state.profiles.exeVersion = Importers.readExeVersion(new Uint8Array(await file.slice(0, 8 * 1024 * 1024).arrayBuffer())); }
+    catch (err) { state.profiles.exeVersion = null; }
+  }
+
+  /*  Ueber den Dialog der File System Access API (Chrome, Edge) - nur so gibt es
+      Handles, die sich fuer das naechste Laden des Projekts merken lassen. */
+  async function pickProfileExe() {
+    let hs;
+    try {
+      hs = await window.showOpenFilePicker({ id: 'oem-profilekit', multiple: false,
+        types: [{ description: 'profilekit.exe', accept: { 'application/octet-stream': ['.exe'] } }] });
+    } catch (e) { if (!e || e.name !== 'AbortError') toast(F('Ordner nicht verfügbar: {0}', e.message), 'err'); return; }
+    const f = await hs[0].getFile();
+    if (!/\.exe$/i.test(f.name)) { toast(T('Bitte profilekit.exe wählen.'), 'err'); return; }
+    await setProfileExe(f, await rememberSource(hs[0], 'file'));
+    renderSourceBar(); renderProfiles(); refresh();
+  }
+
+  async function pickProfiles() {
+    let hs;
+    try {
+      hs = await window.showOpenFilePicker({ id: 'oem-profiles', multiple: true,
+        types: [{ description: T('Win-ProfileKit-Profil'), accept: { 'application/zip': ['.pkprofile'] } }] });
+    } catch (e) { if (!e || e.name !== 'AbortError') toast(F('Ordner nicht verfügbar: {0}', e.message), 'err'); return; }
+    for (const h of hs || []) await addProfileFile(await h.getFile(), await rememberSource(h, 'file'));
+    renderSourceBar(); renderProfiles(); refresh();
   }
 
   /* winget-IDs der Profile in die Anwendungsliste, damit die Programme vor dem Anwenden installiert sind */
@@ -1051,6 +1092,8 @@
       ? (state.profiles.exeVersion
         ? F('profilekit.exe {0} ({1})', state.profiles.exeVersion, fmtSize(byteSize(state.profiles.exe)))
         : F('profilekit.exe ({0})', fmtSize(byteSize(state.profiles.exe))))
+      : srcState.get(state.profiles) === 'perm' ? F('Quelle „{0}“ bekannt – oben „Quellen einbinden“', state.profiles.exeSrc.name)
+      : srcState.get(state.profiles) === 'gone' ? F('Quelle „{0}“ nicht mehr vorhanden – Datei neu wählen', state.profiles.exeSrc.name)
       : T('profilekit.exe fehlt – wird als Hinweisdatei angelegt');
     exeInfo.style.color = state.profiles.exe ? '' : 'var(--warn)';
 
@@ -1077,7 +1120,10 @@
       if (p.blob) {
         sub.textContent = [p.sourceUser && p.sourceMachine ? p.sourceUser + '@' + p.sourceMachine : '', fmtSize(byteSize(p.blob))].filter(Boolean).join(' · ');
       } else {
-        sub.textContent = T('fehlt – nicht im Archiv');
+        const ss = srcState.get(p);
+        sub.textContent = ss === 'perm' ? F('Quelle „{0}“ bekannt – oben „Quellen einbinden“', p.src.name)
+          : ss === 'gone' ? F('Quelle „{0}“ nicht mehr vorhanden – Datei neu wählen', p.src.name)
+          : T('fehlt – nicht im Archiv');
         sub.style.color = 'var(--warn)';
       }
       tr.appendChild(nameTd);
@@ -1787,8 +1833,8 @@
 
     /* Win-ProfileKit-Profil (ZIP) - vor den Binaerdateien, sonst landet es unter "Eigene Dateien" */
     if (/\.pkprofile$/i.test(name)) {
-      await addProfileFile(file);
-      renderProfiles(); refresh();
+      await addProfileFile(file, opts.handle ? await rememberSource(opts.handle, 'file') : null);
+      renderSourceBar(); renderProfiles(); refresh();
       return;
     }
 
@@ -1974,13 +2020,14 @@
     state.profiles.exe = null;
     state.profiles.exePresent = false;
     state.profiles.exeVersion = null;
+    state.profiles.exeSrc = validSrc(state.profiles.exeSrc);
     state.profiles.items = (state.profiles.items || []).map((p) => ({
       name: String(p.name || 'Profil'), user: String(p.user || ''), enabled: p.enabled !== false,
       profileName: String(p.profileName || ''), sourceUser: String(p.sourceUser || ''), sourceMachine: String(p.sourceMachine || ''),
       modules: Array.isArray(p.modules) ? p.modules.map((m) => ({
         id: String(m.id || ''), name: String(m.name || m.id || ''), wingetId: String(m.wingetId || ''), keyfiles: !!m.keyfiles
       })) : [],
-      blob: null, blobPresent: false
+      blob: null, blobPresent: false, src: validSrc(p.src)
     }));
     state.drivers.items = (state.drivers.items || []).map((d) => ({
       name: d.name || 'Treiber', dest: d.dest === 'winpe' ? 'winpe' : 'pnp', models: d.models || '',
@@ -2119,10 +2166,21 @@
     }
   }
 
+  /*  item dient zugleich als Schluessel fuer srcState; bei profilekit.exe ist
+      das state.profiles selbst. */
   function pendingSources() {
     const list = [];
-    state.files.items.forEach((f) => { if (f.src && !f.blob) list.push({ item: f }); });
+    state.files.items.forEach((f) => { if (f.src && !f.blob) list.push({ item: f, src: f.src, name: f.name, kind: 'file' }); });
+    const pr = state.profiles;
+    if (pr.exeSrc && !pr.exe) list.push({ item: pr, src: pr.exeSrc, name: 'profilekit.exe', kind: 'exe' });
+    pr.items.forEach((p) => { if (p.src && !p.blob) list.push({ item: p, src: p.src, name: Templates.profileFile(p), kind: 'profile' }); });
     return list;
+  }
+
+  async function attachSource(p, file) {
+    if (p.kind === 'exe') await setProfileExe(file, p.src);
+    else if (p.kind === 'profile') await applyProfileFile(p.item, file);
+    else { p.item.blob = file; p.item.blobPresent = true; }
   }
 
   let sourcesBusy = false;
@@ -2133,23 +2191,27 @@
     try {
       for (const p of pendingSources()) {
         const it = p.item;
-        const r = await loadSource(it.src, ask);
+        const r = await loadSource(p.src, ask);
         if (r.status === 'ok' && r.entries.length) {
-          it.blob = r.entries[0].file;
-          it.blobPresent = true;
-          srcState.delete(it);
-          res.ok.push(it.name);
+          try {
+            await attachSource(p, r.entries[0].file);
+            srcState.delete(it);
+            res.ok.push(p.name);
+          } catch (e) {
+            /* z. B. ein inzwischen ueberschriebenes, kaputtes Profil */
+            srcState.set(it, 'gone'); res.gone.push(p.name);
+          }
         } else if (r.status === 'perm') {
-          srcState.set(it, 'perm'); res.perm.push(it.name);
+          srcState.set(it, 'perm'); res.perm.push(p.name);
         } else if (r.status === 'gone') {
-          srcState.set(it, 'gone'); res.gone.push(it.name);
+          srcState.set(it, 'gone'); res.gone.push(p.name);
         }
       }
     } finally {
       sourcesBusy = false;
     }
     renderSourceBar();
-    renderFiles(); refresh();
+    renderFiles(); renderProfiles(); refresh();
     return res;
   }
 
@@ -3133,8 +3195,8 @@
     }));
 
     /* Win-ProfileKit */
-    $('#btnProfilesAdd').addEventListener('click', () => $('#profilesInput').click());
-    $('#btnProfilesExe').addEventListener('click', () => $('#profilesExeInput').click());
+    $('#btnProfilesAdd').addEventListener('click', () => (hasPickers ? pickProfiles() : $('#profilesInput').click()));
+    $('#btnProfilesExe').addEventListener('click', () => (hasPickers ? pickProfileExe() : $('#profilesExeInput').click()));
     $('#btnProfilesPackages').addEventListener('click', addProfilePackages);
     $('#profilesInput').addEventListener('change', async (e) => {
       for (const f of Array.from(e.target.files)) await addProfileFile(f);
@@ -3146,11 +3208,8 @@
       e.target.value = '';
       if (!f) return;
       if (!/\.exe$/i.test(f.name)) { toast(T('Bitte profilekit.exe wählen.'), 'err'); return; }
-      state.profiles.exe = f; state.profiles.exePresent = true;
-      /* Version anzeigen, damit sichtbar ist, welche profilekit.exe ins Paket geht */
-      try { state.profiles.exeVersion = Importers.readExeVersion(new Uint8Array(await f.slice(0, 8 * 1024 * 1024).arrayBuffer())); }
-      catch (err) { state.profiles.exeVersion = null; }
-      renderProfiles(); refresh();
+      await setProfileExe(f, null);
+      renderSourceBar(); renderProfiles(); refresh();
     });
 
     $('#filesInput').addEventListener('change', async (e) => {

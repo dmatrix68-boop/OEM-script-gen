@@ -334,7 +334,9 @@ creates it. Paths of the reference user are rewritten to the target user; profil
 credentials, but they do contain license keyfiles such as `rarreg.key`. Exit code 2 of
 `profilekit.exe` (partial success) counts as a warning, anything else but 0 as an error. A missing
 file is replaced by a note file (e.g. after loading a project file – profiles and `profilekit.exe`
-are not stored in the project file).
+are not stored in the project file). In Chrome/Edge, however, the browser remembers their sources
+as under *Own files* and attaches them again right away when the project is loaded (possibly one
+click on **Attach sources**).
 
 ### winget needs a user context
 
@@ -688,5 +690,5 @@ same tag. Adjust the version number in `js/version.js` first – the build scrip
 stops if it does not match the tag.
 
 ```bash
-git tag v2.2 && git push origin v2.2
+git tag v2.3 && git push origin v2.3
 ```
