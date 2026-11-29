@@ -148,6 +148,23 @@ Cargo, .NET Tool und PowerShell Gallery. Chocolatey wird bei Bedarf automatisch 
   <dt><code>--scope machine</code> bevorzugen</dt><dd>Installiert für alle Benutzer, sofern das Paket es anbietet.</dd>
 </dl>
 
+<h3>Offline-Cache</h3>
+<p><b>Setup-Dateien vorab herunterladen</b> legt die Installer der WinGet-Pakete mit aufs Medium. Install-Apps.ps1
+installiert sie dann direkt, ohne Download und ohne winget – also auch ohne Netzwerk und als SYSTEM in Phase 1.</p>
+<ol>
+  <li><b>Cache aktualisieren …</b> speichert <code>Update-AppCache.ps1</code> mit der aktuellen Paketliste.</li>
+  <li>Auf einem Windows-Rechner mit winget 1.8 oder neuer ausführen:
+  <code>powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1</code>. Es lädt per <code>winget download</code>
+  in den Ordner <code>Cache</code> daneben, samt Abhängigkeiten aus den Manifesten.</li>
+  <li><b>Cache-Ordner einlesen</b> und den Ordner <code>Cache</code> wählen. Die Tabelle zeigt je Paket die Version im
+  Cache; beim Export landen die Dateien unter <code>Apps\\Cache</code>.</li>
+</ol>
+<p><b>Aktualisieren:</b> Skript erneut speichern und ausführen – es lädt nur fehlende und neuere Versionen und entfernt
+Pakete, die nicht mehr in der Liste stehen. Danach den Ordner neu einlesen.</p>
+<p>Fehlt ein Paket im Cache, lässt es sich nicht offline installieren (z.&nbsp;B. <code>portable</code>, Store) oder
+scheitert die Installation, übernimmt winget wie bisher online. Der Cache wirkt nur mit <b>Einzelbefehle je Paket</b>.
+Der Browser kann die Installer nicht selbst laden – die Hersteller-Server erlauben das Webseiten nicht.</p>
+
 <h3>Die Paketliste</h3>
 <ul>
   <li>Häkchen links: Paket wird installiert bzw. übersprungen. <b>Alle</b>/<b>Keine</b> setzen alle Häkchen.</li>
@@ -179,9 +196,14 @@ Tool</b> (ODT, <code>setup.exe</code>) und eine <code>Configuration.xml</code>.<
   legt dort einen Hinweis ab. <b>zur Laufzeit laden</b> – wird von der Download-URL geholt.</dd>
   <dt>Installationsquelle</dt>
   <dd><b>online</b> – Office kommt direkt von Microsoft. <b>lokal mitgeliefert</b> – der Generator trägt
-  <code>SourcePath</code> in die Configuration.xml ein und legt <code>Download-Quelle.ps1</code> bei. Dieses Skript
-  einmal auf dem Vorbereitungsrechner ausführen; es lädt genau die konfigurierten Produkte und Sprachen in den
-  Quellordner (mehrere Gigabyte). Ohne gefüllten Ordner weicht die Installation auf online aus.</dd>
+  <code>SourcePath</code> in die Configuration.xml ein. <b>Office-Quelle aktualisieren …</b> speichert
+  <code>Download-Quelle.ps1</code>; auf einem Windows-Rechner ausgeführt lädt es das Deployment Tool und genau die
+  konfigurierten Produkte und Sprachen in den Ordner <code>Office-Quelle</code> daneben (mehrere Gigabyte). Erneut
+  ausgeführt holt es nur eine neuere Version und entfernt die alte. <b>Office-Quelle einlesen</b> nimmt Quelle und
+  <code>setup.exe</code> in ZIP, Ordner-Export und ISO auf; passt die Quelle nicht mehr zur Configuration.xml, steht
+  das darunter. Ohne eingelesene Quelle liegt das Skript im Paket und lässt sich nach dem Entpacken im Office-Ordner
+  ausführen. Ohne gefüllten Ordner weicht die Installation auf online aus. Feste Sprachen (<code>de-de</code>) statt
+  <code>MatchOS</code> verwenden – sonst fehlt die Sprache in der Quelle.</dd>
   <dt>Überspringen, wenn Office bereits installiert ist</dt>
   <dd>Prüft vorab den Click-to-Run-Eintrag in der Registry.</dd>
 </dl>
@@ -624,6 +646,12 @@ Blöcke, frühere Einträge des Generators werden ersetzt. Die Übersicht darunt
   <dt><code>%WINDIR%\\Setup\\Scripts</code> nach Abschluss löschen</dt><dd>Räumt auf, erschwert aber die Fehlersuche.</dd>
   <dt>Installationsordner nach Abschluss löschen</dt><dd>Entfernt Skripte, Installer und <code>Diagnose.ps1</code>; der Ordner <code>Logs</code> bleibt erhalten.</dd>
   <dt>Abschlussmeldung anzeigen</dt><dd>Zeigt am Ende ein Meldungsfenster mit dem Pfad der Protokolle. Sichtbar nur, wenn Phase 2 im Benutzerkontext läuft (RunOnce oder FirstLogonCommands) – als SYSTEM kann Windows kein Fenster auf den Desktop bringen.</dd>
+  <dt>Installationsbericht erstellen</dt><dd>Am Ende der letzten Phase entsteht <code>Installationsbericht.html</code>
+  (auf dem öffentlichen Desktop und im Protokollordner) sowie <code>Installationsbericht.md</code> im Protokollordner:
+  Rechner und Windows-Version, jeder Schritt beider Phasen mit Ergebnis, jede Anwendung mit Quelle (Offline-Cache oder
+  online) und Ergebnis, installiertes Office und die konfigurierten Tweaks, Komponenten, Treiber, Dateien und Profile.
+  Läuft die letzte Phase im Benutzerkontext, öffnet sich der Bericht gleich. Startet der Rechner am Ende neu (oder fährt
+  herunter) bzw. endet die Installation schon in Phase 1, öffnet er sich erst bei der nächsten Anmeldung.</dd>
 </dl>
 
 <h3>ISO-Abbild</h3>
@@ -820,6 +848,24 @@ cleared first, otherwise new packages are appended. <i>Paste bundle content</i> 
   <dt>Prefer <code>--scope machine</code></dt><dd>Installs for all users where the package offers it.</dd>
 </dl>
 
+<h3>Offline cache</h3>
+<p><b>Download setup files in advance</b> puts the installers of the WinGet packages on the medium. Install-Apps.ps1
+then installs them directly, without downloading and without winget – so also without a network and as SYSTEM in
+phase 1.</p>
+<ol>
+  <li><b>Update cache …</b> saves <code>Update-AppCache.ps1</code> with the current package list.</li>
+  <li>Run it on a Windows PC with winget 1.8 or newer:
+  <code>powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1</code>. It downloads via <code>winget download</code>
+  into the folder <code>Cache</code> next to it, including dependencies from the manifests.</li>
+  <li><b>Load cache folder</b> and select the folder <code>Cache</code>. The table shows the cached version of each
+  package; on export the files go to <code>Apps\\Cache</code>.</li>
+</ol>
+<p><b>Updating:</b> save the script again and run it – it only downloads missing and newer versions and removes packages
+that are no longer in the list. Then load the folder again.</p>
+<p>If a package is missing from the cache, cannot be installed offline (e.g. <code>portable</code>, Store) or the
+installation fails, winget takes over online as before. The cache only works with <b>one command per package</b>.
+The browser cannot download the installers itself – the vendors' servers do not allow that for web pages.</p>
+
 <h3>The package list</h3>
 <ul>
   <li>Checkbox on the left: the package is installed or skipped. <b>All</b>/<b>None</b> set every checkbox.</li>
@@ -851,9 +897,13 @@ Tool</b> (ODT, <code>setup.exe</code>) and a <code>Configuration.xml</code>.</p>
   <b>download at run time</b> – fetched from the download URL.</dd>
   <dt>Installation source</dt>
   <dd><b>online</b> – Office comes straight from Microsoft. <b>local</b> – the generator writes <code>SourcePath</code>
-  into the Configuration.xml and adds <code>Download-Quelle.ps1</code>. Run this script once on the staging machine; it
-  downloads exactly the configured products and languages into the source folder (several gigabytes). Without a filled
-  folder the installation falls back to online.</dd>
+  into the Configuration.xml. <b>Update Office source …</b> saves <code>Download-Quelle.ps1</code>; run on a Windows PC
+  it downloads the Deployment Tool and exactly the configured products and languages into the folder
+  <code>Office-Quelle</code> next to it (several gigabytes). Run again, it only fetches a newer version and removes the
+  old one. <b>Load Office source</b> adds source and <code>setup.exe</code> to ZIP, folder export and ISO; if the source
+  no longer matches the Configuration.xml, the page says so. Without a loaded source the script is in the package and
+  can be run in the Office folder after unpacking. Without a filled folder the installation falls back to online. Use
+  fixed languages (<code>de-de</code>) instead of <code>MatchOS</code> – otherwise the language is missing from the source.</dd>
   <dt>Skip if Office is already installed</dt>
   <dd>Checks the Click-to-Run registry entry first.</dd>
 </dl>
@@ -1288,6 +1338,12 @@ product key.</p>
   <dt>Delete <code>%WINDIR%\\Setup\\Scripts</code> when done</dt><dd>Tidies up, but makes troubleshooting harder.</dd>
   <dt>Delete the installation folder when done</dt><dd>Removes scripts, installers and <code>Diagnose.ps1</code>; the <code>Logs</code> folder is kept.</dd>
   <dt>Show a completion message</dt><dd>Shows a message box with the log path at the end. Only visible when phase 2 runs in the user context (RunOnce or FirstLogonCommands) – as SYSTEM Windows cannot put a window on the desktop.</dd>
+  <dt>Create an installation report</dt><dd>At the end of the last phase <code>Installationsbericht.html</code> (on the
+  public desktop and in the log folder) and <code>Installationsbericht.md</code> (log folder) are created: computer and
+  Windows version, every step of both phases with its result, every application with its source (offline cache or
+  online) and result, the installed Office and the configured tweaks, components, drivers, files and profiles. If the last
+  phase runs in the user context, the report opens right away. If the computer restarts (or shuts down) at the end, or the
+  installation already ends in phase 1, it opens at the next sign-in.</dd>
 </dl>
 
 <h3>ISO image</h3>

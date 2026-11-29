@@ -95,6 +95,19 @@
     /* Anwendungen */
     'anwendungen': 'Applications',
     'modul-aktiv': 'Module active',
+    'office-quelle-aktualisieren': 'Update Office source …',
+    'office-quelle-einlesen': 'Load Office source',
+    'office-quelle-verwerfen': 'Discard loaded source',
+    'installationsbericht-erstellen': 'Create an installation report (HTML on the desktop, Markdown in the log folder)',
+    'apps-cache-schalter': 'Download setup files in advance (offline cache)',
+    'apps-cache-intro': 'The browser may not download the installers itself – a script on a Windows PC with winget 1.8 or newer does that. '
+      + '<b>Update cache</b> saves <code>Update-AppCache.ps1</code> with the current package list; when run, it downloads new and newer setup files '
+      + 'into the folder <code>Cache</code> next to it and leaves unchanged ones alone. Then <b>Load cache folder</b>: on export (ZIP, folder, ISO) the files '
+      + 'go to <code>Apps\\Cache</code>, and Install-Apps.ps1 installs them without downloading – even without network and in phase 1. '
+      + 'Anything missing is installed online by winget as before.',
+    'apps-cache-aktualisieren': 'Update cache …',
+    'apps-cache-einlesen': 'Load cache folder',
+    'apps-cache-verwerfen': 'Discard loaded cache',
     'ausfuehrungsphase': 'Execution phase',
     'phase-2-nach-erster-anmeldung': 'Phase 2 – after first sign-in (recommended)',
     'phase-1-direkt-in-setupcomplete': 'Phase 1 – directly in SetupComplete (SYSTEM)',
@@ -588,8 +601,8 @@
       'No <code>&lt;Display Level="None" AcceptEULA="TRUE" /&gt;</code> – the installation would show a user interface. ',
     '<b>UseConfigurationSet=true:</b> Windows Setup sucht den <code>$OEM$</code>-Ordner neben der Antwortdatei, also im <b>Wurzelverzeichnis</b> des Mediums – nicht unter <code>sources\\</code>. Die Ablage steht deshalb auf „beide Orte“.':
       '<b>UseConfigurationSet=true:</b> Windows Setup looks for the <code>$OEM$</code> folder next to the answer file, i.e. in the <b>root directory</b> of the medium – not under <code>sources\\</code>. The location has therefore been set to "both places".',
-    '  ├─ setup.exe                   (ODT – selbst ablegen)':
-      '  ├─ setup.exe                   (ODT – add it yourself)',
+    '  ├─ setup.exe                   (ODT – mit der Quelle eingelesen oder selbst ablegen)':
+      '  ├─ setup.exe                   (ODT – loaded with the source or added by hand)',
     '  ├─ Download-Quelle.ps1         erzeugt die Quelle auf diesem Rechner':
       '  ├─ Download-Quelle.ps1         creates the source on this machine',
     '\\                      hierhin kommt Office\\Data\\…':
@@ -807,8 +820,8 @@
       'The calls are inserted into the existing blocks with a continuing Order; entries this generator added earlier are replaced.',
     'Der Generator trägt <code>SourcePath</code> automatisch in die Configuration.xml ein und legt den Ordner sowie das Hilfsskript an:':
       'The generator writes <code>SourcePath</code> into Configuration.xml and creates the folder plus the helper script:',
-    'Die Quelle selbst wird <b>nicht</b> ins ZIP gepackt – mehrere Gigabyte durch den Browser zu schleusen ist nicht praktikabel. Nach dem Entpacken <code>Download-Quelle.ps1</code> im Office-Ordner ausführen, dann steht die Offline-Installation auch in Phase 1 zur Verfügung. Fehlt die Quelle, weicht das Modul auf den Online-Bezug aus.':
-      'The source itself is <b>not</b> packed into the ZIP – pushing several gigabytes through the browser is not practical. After extracting, run <code>Download-Quelle.ps1</code> in the Office folder; offline installation is then available in phase 1 as well. Without the source the module falls back to the online path.',
+    '<b>Office-Quelle aktualisieren</b> speichert ein Skript, das auf einem Windows-Rechner das Deployment Tool und genau die Produkte und Sprachen dieser Configuration.xml in den Ordner <code>Office-Quelle</code> daneben lädt (mehrere GB); erneut ausgeführt holt es nur eine neuere Version und entfernt die alte. Danach <b>Office-Quelle einlesen</b>: Beim Export (ZIP, Ordner, ISO) kommt die Quelle samt setup.exe ins Paket, und Office installiert ohne Download – auch in Phase 1. Ohne eingelesene Quelle lässt sich <code>Download-Quelle.ps1</code> nach dem Entpacken im Office-Ordner ausführen. Fehlt die Quelle, weicht das Modul auf den Online-Bezug aus.':
+      '<b>Update Office source</b> saves a script that downloads the Deployment Tool and exactly the products and languages of this Configuration.xml into the folder <code>Office-Quelle</code> next to it on a Windows PC (several GB); run again, it only fetches a newer version and removes the old one. Then <b>Load Office source</b>: on export (ZIP, folder, ISO) the source including setup.exe goes into the package, and Office installs without downloading – in phase 1 as well. Without a loaded source, <code>Download-Quelle.ps1</code> can be run in the Office folder after unpacking. If the source is missing, the module falls back to the online download.',
     'braucht': 'requires',
     'brauchen': 'require',
     'setzt': 'requires',
@@ -1063,6 +1076,43 @@
     '– Das ZIP ist größer als 4 GB. Liegt das Ziel auf einem FAT32-Laufwerk (viele USB-Sticks)? FAT32 erlaubt höchstens 4 GB je Datei – das ZIP auf die Festplatte speichern oder „In Ordner exportieren“ verwenden.': '– The ZIP is larger than 4 GB. Is the target on a FAT32 drive (many USB sticks)? FAT32 allows 4 GB per file at most – save the ZIP to the hard disk or use “Export to folder”.',
     'Das ZIP ist größer als 4 GB (ZIP64). Auf FAT32-Laufwerken lässt es sich nicht speichern – dort „In Ordner exportieren“ verwenden.': 'The ZIP is larger than 4 GB (ZIP64). It cannot be saved on FAT32 drives – use “Export to folder” there.',
     'Die Datei ist nicht mehr lesbar – sie wurde seit dem Hinzufügen geändert, verschoben oder gelöscht (etwa weil sie im Zielordner eines früheren Exports lag). Bitte neu zuordnen: {0}': 'The file is no longer readable – it was changed, moved or deleted since it was added (for example because it was in the target folder of an earlier export). Please assign it again: {0}',
+    /* Office-Quelle */
+    'Sprachen': 'Languages',
+    '32/64 Bit': '32/64-bit',
+    'Noch keine Quelle eingelesen – bis dahin enthält das Paket nur Download-Quelle.ps1 und einen Platzhalter.': 'No source loaded yet – until then the package only contains Download-Quelle.ps1 and a placeholder.',
+    'Quelle „{0}“: Office {1}, {2} Bit, Kanal {3} – zusammen {4}.': 'Source “{0}”: Office {1}, {2}-bit, channel {3} – {4} in total.',
+    'Quelle „{0}“: {1} (ohne oem-office.json – Version unbekannt).': 'Source “{0}”: {1} (without oem-office.json – version unknown).',
+    'setup.exe (Deployment Tool) ist enthalten.': 'setup.exe (Deployment Tool) is included.',
+    'Ohne setup.exe – das Deployment Tool selbst ablegen.': 'Without setup.exe – add the Deployment Tool yourself.',
+    'Passt nicht zur Configuration.xml ({0}) – Office-Quelle aktualisieren und neu einlesen.': 'Does not match the Configuration.xml ({0}) – update the Office source and load it again.',
+    'Ablage „beide Orte“: Die Quelle liegt doppelt im Paket.': 'Location “both”: the source is in the package twice.',
+    'Download-Quelle.ps1 gespeichert.\n\nIn einer PowerShell in diesem Ordner ausführen:\n\n    powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1\n\nEs lädt das Office Deployment Tool und Office mit den Produkten und Sprachen der Configuration.xml in den Ordner „Office-Quelle“ daneben. Erneut ausgeführt holt es nur eine neuere Version und entfernt die alte. Danach hier „Office-Quelle einlesen“ wählen und den Ordner „Office-Quelle“ angeben.':
+      'Download-Quelle.ps1 saved.\n\nRun it in a PowerShell in that folder:\n\n    powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1\n\nIt downloads the Office Deployment Tool and Office with the products and languages of the Configuration.xml into the folder “Office-Quelle” next to it. Run again, it only fetches a newer version and removes the old one. Then choose “Load Office source” here and select the folder “Office-Quelle”.',
+    'In diesem Ordner liegt keine Office-Quelle (Office\\Data fehlt) – erst Download-Quelle.ps1 ausführen.': 'This folder contains no Office source (Office\\Data is missing) – run Download-Quelle.ps1 first.',
+    'Office-Quelle „{0}“ eingelesen{1}.': 'Office source “{0}” loaded{1}.',
+    'Der Befehl liegt schon in der Zwischenablage – im Explorer im Ordner des Skripts per Rechtsklick „In Terminal öffnen“ wählen und mit Strg+V einfügen.':
+      'The command is already on the clipboard – in Explorer, right-click inside the script\'s folder, choose “Open in Terminal” and paste it with Ctrl+V.',
+    /* Offline-Cache */
+    'Cache: Store-Paket, nur online': 'Cache: Store package, online only',
+    'Cache: fehlt – online': 'Cache: missing – online',
+    'Cache: {0}, nur online': 'Cache: {0}, online only',
+    'Stand {0}': 'As of {0}',
+    'Cache: {0}': 'Cache: {0}',
+    'Offline-Cache': 'offline cache',
+    'Der Offline-Cache wirkt nur mit „Einzelbefehle je Paket“ – winget import lädt alles selbst.': 'The offline cache only works with “Individual commands per package” – winget import downloads everything itself.',
+    'Keine WinGet-Pakete in der Liste – der Cache gilt nur für WinGet.': 'No WinGet packages in the list – the cache only covers WinGet.',
+    'Noch kein Cache eingelesen (zuletzt Ordner „{0}“) – bis dahin enthält das Paket nur Update-AppCache.ps1.': 'No cache loaded yet (last folder “{0}”) – until then the package only contains Update-AppCache.ps1.',
+    'Noch kein Cache eingelesen – bis dahin enthält das Paket nur Update-AppCache.ps1.': 'No cache loaded yet – until then the package only contains Update-AppCache.ps1.',
+    'Cache „{0}“: {1} von {2} Paketen offline installierbar, zusammen {3}.': 'Cache “{0}”: {1} of {2} packages installable offline, {3} in total.',
+    'Dazu Abhängigkeiten: {0}': 'Plus dependencies: {0}',
+    'Fehlen im Cache (Cache aktualisieren): {0}': 'Missing from the cache (update the cache): {0}',
+    'Nur online: {0}': 'Online only: {0}',
+    'Ablage „beide Orte“: Der Cache liegt doppelt im Paket.': 'Location “both”: the cache is in the package twice.',
+    'Update-AppCache.ps1 gespeichert.\n\nIn einer PowerShell in diesem Ordner ausführen:\n\n    powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1\n\nEs lädt fehlende und neuere Setup-Dateien in den Ordner „Cache“ daneben (unveränderte bleiben liegen) und entfernt Pakete, die nicht mehr in der Liste stehen. Danach hier „Cache-Ordner einlesen“ wählen und den Ordner „Cache“ angeben.':
+      'Update-AppCache.ps1 saved.\n\nRun it in a PowerShell in that folder:\n\n    powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1\n\nIt downloads missing and newer setup files into the folder “Cache” next to it (unchanged ones stay) and removes packages that are no longer in the list. Then choose “Load cache folder” here and select the folder “Cache”.',
+    'In diesem Ordner liegt kein Cache (oem-cache.json fehlt) – erst Update-AppCache.ps1 ausführen.': 'This folder contains no cache (oem-cache.json is missing) – run Update-AppCache.ps1 first.',
+    'Cache „{0}“ eingelesen: {1} Pakete.': 'Cache “{0}” loaded: {1} packages.',
+    'Pakete aus dem Offline-Cache installiert Install-Apps.ps1 dagegen direkt – das klappt auch als SYSTEM.': 'Packages from the offline cache, however, are installed directly by Install-Apps.ps1 – that works as SYSTEM too.',
     /* Win-ProfileKit */
     'Bitte profilekit.exe wählen.': 'Please choose profilekit.exe.',
     'Win-ProfileKit-Profil': 'Win-ProfileKit profile',

@@ -45,6 +45,12 @@ ZIP entpacken, `index.html` öffnen. Im Paket sind die Screenshots nur verlinkt.
   Beim Export entsteht wieder ein `.ubundle`, das UniGetUI einlesen kann.
   Die Paketliste lässt sich per Klick auf den Spaltenkopf sortieren; die
   Installationsreihenfolge bleibt davon unberührt.
+* **Installationsbericht** – am Ende der Installation `Installationsbericht.html`
+  auf dem Desktop (und als Markdown im Protokollordner): jeder Schritt, jede
+  Anwendung samt Quelle (Offline-Cache/online), Office und die Konfiguration.
+* **Offline-Cache** – die Setup-Dateien der WinGet-Pakete vorab laden und mit aufs
+  Medium nehmen; installiert wird dann ohne Download, auch ohne Netzwerk.
+  Ein erneuter Lauf des Cache-Skripts lädt nur neuere Versionen (siehe unten).
 * **Microsoft Office (ODT)** – Configuration.xml importieren oder bearbeiten, mit
   Auswertung (Produkte, Sprachen, Kanal) und Prüfung auf unbeaufsichtigte
   Installation. Läuft standardmäßig in Phase 2, weil das Deployment Tool die
@@ -218,23 +224,41 @@ mitgeliefert**. Der Generator trägt dann `SourcePath` in die
 
 ```
 Office/
-├─ setup.exe                      (ODT, selbst ablegen)
+├─ setup.exe                      (ODT, mit der Quelle eingelesen oder selbst ablegen)
 ├─ Configuration.xml              SourcePath=C:\Install\Office\Quelle
 ├─ Download-Quelle.ps1            erzeugt die Quelle
 └─ Quelle/                        hierhin kommt Office\Data\…
 ```
 
-Die Quelle selbst landet **nicht** im ZIP — mehrere Gigabyte durch den Browser
-zu schleusen ist nicht praktikabel. Stattdessen führt man nach dem Entpacken auf
-dem Vorbereitungsrechner einmal aus:
+**Vorab laden und ins Paket übernehmen (empfohlen):**
+
+1. **Office-Quelle aktualisieren …** speichert `Download-Quelle.ps1` mit der
+   aktuellen Configuration.xml, am besten in einen festen Ordner auf dem
+   Vorbereitungsrechner.
+2. Dort ausführen: `powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1`.
+   Das Skript lädt das Office Deployment Tool (`setup.exe`) frisch von Microsoft
+   und per `setup.exe /download` genau die konfigurierten Produkte und Sprachen
+   in den Ordner `Office-Quelle` daneben. Zur Kontrolle schreibt es
+   `oem-office.json` dazu (Version, Kanal, Produkte, Sprachen).
+3. **Office-Quelle einlesen** und den Ordner `Office-Quelle` wählen. Beim
+   Export (ZIP, Ordner, ISO) kommt die Quelle nach `Office\Quelle` und
+   `setup.exe` nach `Office\`. Passt die eingelesene Quelle nicht mehr zur
+   Configuration.xml (Produkte, Sprachen, Bit, Kanal), weist die Seite darauf
+   hin.
+
+**Aktualisieren:** Das Skript erneut speichern und ausführen. Das Deployment
+Tool lädt nur, was fehlt; ist eine neuere Office-Version erschienen, entfernt
+das Skript die alte (`-KeepOld` behält sie). Danach neu einlesen.
+`Language ID="MatchOS"` kann beim Herunterladen nicht aufgelöst werden – für
+eine vollständige Quelle feste Sprachen wie `de-de` eintragen.
+
+**Ohne Einlesen:** `Download-Quelle.ps1` liegt auch im Paket. Nach dem Entpacken
+einmal ausführen, dann füllt es `Office\Quelle` an Ort und Stelle und legt
+`setup.exe` daneben:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File Office\Download-Quelle.ps1
 ```
-
-Das Skript liest die `Configuration.xml`, lädt genau die darin konfigurierten
-Produkte und Sprachen per `setup.exe /download` in den Quellordner und meldet
-am Ende die belegte Größe. Danach kommt der gefüllte Ordner mit aufs Medium.
 
 Der Exitcode des Deployment Tools allein entscheidet nicht: `Install-Office.ps1`
 liest nach der Installation
@@ -384,6 +408,47 @@ unter `Program Files\WindowsApps` selbst auf), und Pakete, die ausschließlich
 benutzerbezogen installieren, schlagen ohne Benutzerprofil fehl. Deshalb ist für
 Anwendungen standardmäßig Phase 2 vorgewählt.
 
+### Offline-Cache für WinGet-Pakete
+
+Mit **Setup-Dateien vorab herunterladen (Offline-Cache)** unter *Anwendungen*
+liegen die Installer schon auf dem Medium. Install-Apps.ps1 muss dann nichts mehr
+laden und kommt ohne Netzwerk aus. Weil es winget dafür nicht braucht,
+funktioniert das auch als SYSTEM in Phase 1.
+
+Laden kann der Browser die Installer nicht – die Server der Hersteller erlauben
+Webseiten keinen Download (CORS). Das übernimmt `Update-AppCache.ps1`, das der
+Generator mit der aktuellen Paketliste erzeugt:
+
+1. **Cache aktualisieren …** speichert `Update-AppCache.ps1`, am besten in einen
+   festen Ordner auf dem Vorbereitungsrechner (Windows 10/11, winget 1.8 oder neuer).
+2. Dort ausführen: `powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1`.
+   Je Paket lädt `winget download` Setup-Datei und Manifest nach
+   `Cache\<Paket-ID>\`. Das Skript wertet das Manifest aus (Installertyp, stille
+   Schalter, Erfolgscodes, Abhängigkeiten) und legt das Ergebnis als
+   `oem-cache.json` daneben. Abhängigkeiten aus dem Manifest (z. B. VC++-Runtimes)
+   landen ebenfalls im Cache.
+3. **Cache-Ordner einlesen** und den Ordner `Cache` wählen. Die Tabelle zeigt je
+   Paket die Version im Cache. Beim Export (ZIP, Ordner, ISO) kommen die Dateien
+   nach `Apps\Cache`.
+
+**Aktualisieren:** Das Skript nach Änderungen an der Liste erneut speichern und
+ausführen. Es fragt per `winget show` die aktuelle Version ab und lädt nur
+fehlende oder neuere Pakete; Pakete, die nicht mehr in der Liste stehen, entfernt
+es (`-KeepOthers` verhindert das, `-Force` lädt alles neu). Danach den Ordner neu
+einlesen. Das Skript liegt auch im Paket unter `Apps\Update-AppCache.ps1`. Wer
+das ZIP entpackt, kann es dort ausführen – der Cache landet dann direkt in
+`Apps\Cache`.
+
+Auf dem Zielsystem installiert Install-Apps.ps1 ein Paket aus dem Cache direkt:
+MSI/WiX über `msiexec /i … /quiet /norestart` (bei `--scope machine` mit
+`ALLUSERS=1`), Inno Setup, NSIS und Burn mit ihren stillen Standardschaltern,
+EXE-Installer mit dem stillen Schalter aus dem Manifest, ZIP mit eingebettetem
+Installer und MSIX/AppX. `--override` und `--custom` aus den Zusatzargumenten
+gelten auch hier. Fehlt ein Paket im Cache, ist es nicht offline installierbar
+(z. B. `portable`, Store-Pakete) oder scheitert die Installation, übernimmt winget
+wie bisher online. Gibt es kein Netzwerk, werden nur die Pakete aus dem Cache
+installiert. Der Cache wirkt nur mit der Methode *Einzelbefehle je Paket*.
+
 ## Antwortdatei-Designer
 
 Die Seite **Antwortdatei** erzeugt eine vollständige `autounattend.xml`: Sprache des
@@ -481,6 +546,8 @@ sources/$OEM$/  bzw.  $OEM$/
     │                                       Invoke-Custom
     ├── Office/Configuration.xml
     ├── Apps/  Paketliste.csv, packages.json, *.ubundle
+    │   ├── Update-AppCache.ps1            Offline-Cache füllen/aktualisieren
+    │   └── Cache/<Paket-ID>/              Setup-Dateien (Offline-Cache)
     └── Logs/                              Protokolle und Transcripts
 ```
 
@@ -705,5 +772,5 @@ zum selben Tag. Vorher die Versionsnummer in `js/version.js` anpassen – das
 Build-Skript bricht ab, wenn sie nicht zum Tag passt.
 
 ```bash
-git tag v2.3 && git push origin v2.3
+git tag v3.0 && git push origin v3.0
 ```

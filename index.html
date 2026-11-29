@@ -12,7 +12,7 @@
   <div class="brand">
     <span class="logo" data-i18n="oem">$OEM$</span>
     <div>
-      <h1><span data-i18n="oem-script-generator">OEM Script Generator</span> <span class="version" id="appVersion">V2.3</span></h1>
+      <h1><span data-i18n="oem-script-generator">OEM Script Generator</span> <span class="version" id="appVersion">V3.0</span></h1>
       <p class="sub" data-i18n="installationsskripte-fuer-den-oem-ordner">Installationsskripte für den <code>$OEM$</code>-Ordner auf dem Windows-11-Installationsmedium</p>
     </div>
   </div>
@@ -155,6 +155,20 @@
       </div>
 
       <div class="panel">
+        <label class="switch"><input type="checkbox" id="appsCache"><span></span><span data-i18n="apps-cache-schalter">Setup-Dateien vorab herunterladen (Offline-Cache)</span></label>
+        <div id="appsCacheBox" class="mt-s" hidden>
+          <p class="hint" data-i18n="apps-cache-intro">Der Browser darf die Installer nicht selbst laden – das übernimmt ein Skript auf einem Windows-Rechner mit winget 1.8 oder neuer. <b>Cache aktualisieren</b> speichert <code>Update-AppCache.ps1</code> mit der aktuellen Paketliste; ausgeführt lädt es neue und neuere Setup-Dateien in den Ordner <code>Cache</code> daneben, unveränderte bleiben liegen. Danach <b>Cache-Ordner einlesen</b>: Beim Export (ZIP, Ordner, ISO) landen die Dateien unter <code>Apps\Cache</code>, und Install-Apps.ps1 installiert sie ohne Download – auch ohne Netzwerk und in Phase 1. Was fehlt, installiert winget wie bisher online.</p>
+          <div class="row wrap">
+            <button class="btn" id="btnCacheScript" data-i18n="apps-cache-aktualisieren">Cache aktualisieren …</button>
+            <button class="btn primary" id="btnCacheFolder" data-i18n="apps-cache-einlesen">Cache-Ordner einlesen</button>
+            <input type="file" id="appsCacheInput" webkitdirectory multiple hidden>
+            <button class="btn small" id="btnCacheClear" data-i18n="apps-cache-verwerfen">Eingelesenen Cache verwerfen</button>
+          </div>
+          <p class="hint" id="appsCacheStatus"></p>
+        </div>
+      </div>
+
+      <div class="panel">
         <div class="toolbar">
           <input type="search" id="appsFilter" data-i18n-ph="filtern-name-id-manager" placeholder="Filtern (Name, ID, Manager)…">
           <span class="spacer"></span>
@@ -215,6 +229,15 @@
           </label>
         </div>
         <div id="officeSourceBox" class="summary"></div>
+        <div id="officeSourceTools" hidden>
+          <div class="row wrap">
+            <button class="btn" id="btnOfficeSourceScript" data-i18n="office-quelle-aktualisieren">Office-Quelle aktualisieren …</button>
+            <button class="btn primary" id="btnOfficeSourceFolder" data-i18n="office-quelle-einlesen">Office-Quelle einlesen</button>
+            <input type="file" id="officeSourceInput" webkitdirectory multiple hidden>
+            <button class="btn small" id="btnOfficeSourceClear" data-i18n="office-quelle-verwerfen">Eingelesene Quelle verwerfen</button>
+          </div>
+          <p class="hint" id="officeSourceStatus"></p>
+        </div>
         <div class="row wrap">
           <label class="chk"><input type="checkbox" id="officeCheckInstalled" checked> <span data-i18n="ueberspringen-wenn-office-bereits-installiert">Überspringen, wenn Office bereits installiert ist</span></label>
         </div>
@@ -983,6 +1006,7 @@
           <label class="chk"><input type="checkbox" id="setSelfDelete"> <code><span data-i18n="windir-setup-scripts">%WINDIR%\Setup\Scripts</span></code> <span data-i18n="nach-abschluss-loeschen">nach Abschluss löschen</span> <span class="muted"><span data-i18n="erschwert-die-fehlersuche">(erschwert die Fehlersuche)</span></span></label>
           <label class="chk"><input type="checkbox" id="setKeepInstall"> <span class="mono-inline" id="setKeepInstallLabel"><span data-i18n="c-install">C:\Install</span></span> <span data-i18n="nach-abschluss-loeschen">nach Abschluss löschen</span></label>
           <label class="chk"><input type="checkbox" id="setToastOnFinish"> <span data-i18n="abschlussmeldung-im-explorer-anzeigen">Abschlussmeldung im Explorer anzeigen</span></label>
+          <label class="chk"><input type="checkbox" id="setReport" checked> <span data-i18n="installationsbericht-erstellen">Installationsbericht erstellen (HTML auf dem Desktop, Markdown im Protokollordner)</span></label>
         </div>
       </div>
       <div class="panel">
