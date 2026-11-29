@@ -2105,6 +2105,18 @@ function Get-OfficeVersions {
 }
 $before = @(Get-OfficeVersions)
 
+<#  Ohne wirksamen SourcePath legt das Deployment Tool die Dateien neben
+    setup.exe ab - im Paket also unter Office\\Office statt Office\\<Ordner>.
+    Liegt so eine Quelle von einem frueheren Lauf vor, wird sie uebernommen
+    statt neu geladen. #>
+$setupDir = Split-Path -Parent $setup
+$stray = Join-Path $setupDir 'Office'
+if ($setupDir -ne $Path -and $before.Count -eq 0 -and (Test-Path -LiteralPath (Join-Path $stray 'Data'))) {
+    Write-Host ('Uebernehme vorhandene Quelle aus {0} nach {1} ...' -f $stray, $Path) -ForegroundColor Yellow
+    Move-Item -LiteralPath $stray -Destination (Join-Path $Path 'Office')
+    $before = @(Get-OfficeVersions)
+}
+
 <#  Fuer den Download muss SourcePath auf den Zielordner hier zeigen, auf dem
     Zielsystem dagegen auf dessen dortigen Pfad. Deshalb eine Arbeitskopie. #>
 $add.SetAttribute('SourcePath', $Path)
@@ -2114,16 +2126,27 @@ $cfg.Save($work)
 Write-Host ''
 Write-Host ('Lade Office nach {0} ...' -f $Path) -ForegroundColor Cyan
 Write-Host 'Das dauert je nach Auswahl und Leitung eine Weile (mehrere GB beim ersten Mal).' -ForegroundColor DarkGray
-<#  ProcessStartInfo statt Start-Process -PassThru: dessen ExitCode bleibt
+<#  Das Deployment Tool aus dem Zielordner starten: Uebernimmt es SourcePath
+    nicht (beobachtet bei Pfaden wie ...\\$OEM$\\$1\\...), landen die Dateien
+    trotzdem dort statt neben der setup.exe im Paket.
+    ProcessStartInfo statt Start-Process -PassThru: dessen ExitCode bleibt
     nach dem Warten mitunter leer. #>
+$runSetup = Join-Path $Path 'setup.exe'
+$copied = $false
+if ($runSetup -ne $setup) { Copy-Item -LiteralPath $setup -Destination $runSetup -Force; $copied = $true }
 $psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = $setup
+$psi.FileName = $runSetup
+$psi.WorkingDirectory = $Path
 $psi.Arguments = '/download "' + $work + '"'
 $psi.UseShellExecute = $false
-$proc = [System.Diagnostics.Process]::Start($psi)
-$proc.WaitForExit()
-$code = $proc.ExitCode
-Remove-Item -LiteralPath $work -Force -ErrorAction SilentlyContinue
+try {
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $proc.WaitForExit()
+    $code = $proc.ExitCode
+} finally {
+    Remove-Item -LiteralPath $work -Force -ErrorAction SilentlyContinue
+    if ($copied) { Remove-Item -LiteralPath $runSetup -Force -ErrorAction SilentlyContinue }
+}
 if ($code -ne 0) {
     Write-Host ('Download fehlgeschlagen, Exitcode {0}. Protokolle des Deployment Tools: %TEMP%' -f $code) -ForegroundColor Red
     exit $code
