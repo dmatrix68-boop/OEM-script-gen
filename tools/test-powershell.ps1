@@ -79,7 +79,15 @@ else {
         [IO.File]::WriteAllText($exeFile, 'MZ')
         $sha = (Get-FileHash -LiteralPath $exeFile -Algorithm SHA256).Hash
         $yaml = @(
-            'PackageIdentifier: Test.Paket', 'PackageVersion: "1.0"', 'PackageName: Test', 'Description: |-', '  Zeile: eins', '  # kein Kommentar',
+            <#  Format wie von winget (libyaml): lange Werte nach ~80 Zeichen auf
+                eingerueckte Folgezeilen umgebrochen, Listen ohne Einrueckung. #>
+            'PackageIdentifier: Test.Paket', 'PackageVersion: "1.0"', 'PackageName: Test',
+            'ShortDescription: Ein langer Text, den libyaml nach ungefaehr achtzig Zeichen umbricht,',
+            '  sodass die Fortsetzung tiefer eingerueckt in der naechsten Zeile steht.',
+            "Description: 'Erster Absatz mit Doppelpunkt: und Raute # in einer Zeile, die umbricht",
+            '  und weitergeht.', '', "  Zweiter Absatz mit ''Apostroph''.'",
+            'Tags:', '- tag eins', '- ein sehr langer Tag, der ebenfalls ueber die Zeilenbreite hinausgeht und deshalb',
+            '  umgebrochen wird', 'Description2: |-', '  Zeile: eins', '  # kein Kommentar',
             'Installers:', '  - Architecture: x64', '    InstallerType: nullsoft', ('    InstallerSha256: ' + $sha), '    Scope: machine',
             '    InstallerSwitches:', '      Silent: /S /NCRC', "      Custom: '/D=C:\x y'", '    InstallerSuccessCodes:', '      - 2', '      - 3221225477',
             '    Dependencies:', '      PackageDependencies:', '        - PackageIdentifier: Microsoft.VCRedist.2015+.x64', '          MinimumVersion: 14.0',

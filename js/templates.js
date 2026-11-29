@@ -995,6 +995,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+<# winget schreibt UTF-8 - ohne das erscheinen Umlaute in Meldungen als Zeichensalat #>
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
 $here = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 if (-not $Path) { $Path = Join-Path $here 'Cache' }
 
@@ -1088,6 +1090,22 @@ function Read-YamlValue([string]$Value, [int]$Indent) {
         while ($v -notmatch '^"(?:[^"\\\\]|\\\\.)*"' -and $script:yi -lt $script:yl.Count) { $v += ' ' + $script:yl[$script:yi].Trim(); $script:yi++ }
     } elseif ($v.StartsWith("'")) {
         while ($v -notmatch "^'(?:[^']|'')*'(?!')" -and $script:yi -lt $script:yl.Count) { $v += ' ' + $script:yl[$script:yi].Trim(); $script:yi++ }
+    } else {
+        <#  Ungequotete Werte bricht libyaml (winget) nach etwa 80 Zeichen um; die
+            Folgezeilen sind tiefer eingerueckt als der Schluessel. Leerzeilen
+            dazwischen sind Absatzwechsel. #>
+        while ($script:yi -lt $script:yl.Count) {
+            $raw = $script:yl[$script:yi]
+            if ($raw.Trim() -eq '') {
+                $k = $script:yi
+                while ($k -lt $script:yl.Count -and $script:yl[$k].Trim() -eq '') { $k++ }
+                if ($k -lt $script:yl.Count -and (Get-YamlIndent $script:yl[$k]) -gt $Indent) { $v += [string][char]10; $script:yi = $k; continue }
+                break
+            }
+            if ((Get-YamlIndent $raw) -le $Indent) { break }
+            $v += ' ' + $raw.Trim()
+            $script:yi++
+        }
     }
     return ,(ConvertFrom-YamlScalar $v)
 }
@@ -1332,7 +1350,22 @@ for ($qi = 0; $qi -lt $queue.Count; $qi++) {
 
     if ($cached -and -not $Force -and $cached.RequestKey -eq $key -and (Test-Path -LiteralPath (Join-Path $target ([string]$cached.File)))) {
         $want = if ($pkg.Version) { $pkg.Version } else { Get-OemLatestVersion $pkg.Id }
-        if ($want -and $want -eq $cached.Version) { $status = 'aktuell' }
+        if ($want -and $want -eq $cached.Version) {
+            $status = 'aktuell'
+            <#  Vorhandenes Manifest neu auswerten - so wirken Verbesserungen an
+                diesem Skript auch ohne neuen Download. #>
+            $mf = Join-Path $target ([string]$cached.Manifest)
+            if ($cached.Manifest -and (Test-Path -LiteralPath $mf)) {
+                $info = Get-OemCacheInfo -Manifest $mf
+                if (-not $info.Id) { $info.Id = $pkg.Id }
+                if (-not $info.Scope -and $pkg.Scope) { $info.Scope = $pkg.Scope }
+                $info.RequestKey = $key
+                $info.Updated = [string]$cached.Updated
+                $info.Size = [int64](Get-ChildItem -LiteralPath $target -File | Where-Object { $_.Name -ne 'oem-cache.json' } | Measure-Object -Property Length -Sum).Sum
+                Save-OemJson $info (Join-Path $target 'oem-cache.json')
+                $cached = Get-OemCached $pkg.Id
+            }
+        }
     }
 
     if (-not $status) {
@@ -1347,6 +1380,14 @@ for ($qi = 0; $qi -lt $queue.Count; $qi++) {
         Write-Host '    lade ...' -ForegroundColor DarkGray
         $r = Invoke-Winget $wargs
         $yaml = @(Get-ChildItem -LiteralPath $tmp -Filter '*.yaml' -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+        if ($r.Code -ne 0 -or $yaml.Count -eq 0) {
+            <# Server des Herstellers antwortet nicht (Zeitlimit u. ae.): ein zweiter Versuch #>
+            Write-Host '    zweiter Versuch ...' -ForegroundColor DarkGray
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 5
+            $r = Invoke-Winget $wargs
+            $yaml = @(Get-ChildItem -LiteralPath $tmp -Filter '*.yaml' -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+        }
         if ($r.Code -ne 0 -or $yaml.Count -eq 0) {
             $hint = ($r.Output -replace '\\s+', ' ').Trim()
             if ($hint.Length -gt 300) { $hint = $hint.Substring($hint.Length - 300) }
