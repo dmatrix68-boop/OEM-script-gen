@@ -772,5 +772,5 @@ zum selben Tag. Vorher die Versionsnummer in `js/version.js` anpassen – das
 Build-Skript bricht ab, wenn sie nicht zum Tag passt.
 
 ```bash
-git tag v2.3 && git push origin v2.3
+git tag v3.0 && git push origin v3.0
 ```

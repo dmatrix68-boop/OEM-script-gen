@@ -252,6 +252,13 @@ if ($Functional) {
         [IO.File]::WriteAllText((Join-Path $depDir 'oem-cache.json'), ([ordered]@{
             Id = 'OemTest.Dep'; Version = '2.0'; File = 'dep.zip'; Type = 'zip'; EffectiveType = 'exe'; NestedFile = 'sub\dep.exe'
             Silent = ('/c echo dep>"' + (Join-Path $mark 'dep.txt') + '"'); SuccessCodes = @(); Dependencies = @(); Installable = $true } | ConvertTo-Json), $utf8)
+        <# Zweites Paket: der Bericht muss je Paket eine eigene Zeile haben #>
+        $zweiDir = Join-Path $cacheDir 'OemTest.Zwei'
+        New-Item -Path $zweiDir -ItemType Directory -Force | Out-Null
+        Copy-Item -LiteralPath $cmd -Destination (Join-Path $zweiDir 'zwei.exe')
+        [IO.File]::WriteAllText((Join-Path $zweiDir 'oem-cache.json'), ([ordered]@{
+            Id = 'OemTest.Zwei'; Version = '3.1'; File = 'zwei.exe'; Type = 'exe'; EffectiveType = 'exe'
+            Silent = '/c exit 0'; SuccessCodes = @(); Dependencies = @(); Installable = $true } | ConvertTo-Json), $utf8)
         Remove-Item -LiteralPath (Join-Path $cacheDir 'HIER-CACHE-ABLEGEN.txt') -Force -ErrorAction SilentlyContinue
         $code = Invoke-Isolated $apps @()
         if ($code -ne 0) { Fail ('cache: Install-Apps.ps1 Exitcode ' + $code) }
@@ -268,7 +275,8 @@ if ($Functional) {
         elseif (-not (Test-Path -LiteralPath $mdReport) -or -not (Test-Path -LiteralPath (Join-Path $logDir 'Installationsbericht.html'))) { Fail 'Installationsbericht fehlt' }
         else {
             $text = Get-Content -LiteralPath $mdReport -Raw -Encoding UTF8
-            $want = @('OEM-Installation durchgef', '| Manuell | Anwendungen | OK |', '| Testpaket | OemTest.App | Offline-Cache | 1.0 | OK |', 'OEM Script Generator', 'Dirk M')
+            $want = @('OEM-Installation durchgef', '| Manuell | Anwendungen | OK |', '| Testpaket | OemTest.App | Offline-Cache | 1.0 | OK |',
+                '| Zweites Paket | OemTest.Zwei | Offline-Cache | 3.1 | OK |', '2 von 2 Paketen installiert, davon 2 aus dem Offline-Cache', 'OEM Script Generator', 'Dirk M')
             $missing = @($want | Where-Object { -not $text.Contains($_) })
             if ($missing.Count) { Fail ('Installationsbericht ohne: ' + ($missing -join ' / ')); Write-Host $text }
             else { Ok 'Installationsbericht (Markdown und HTML) mit Ablauf und Anwendungen' }

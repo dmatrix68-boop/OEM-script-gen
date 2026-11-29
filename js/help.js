@@ -650,7 +650,8 @@ Blöcke, frühere Einträge des Generators werden ersetzt. Die Übersicht darunt
   (auf dem öffentlichen Desktop und im Protokollordner) sowie <code>Installationsbericht.md</code> im Protokollordner:
   Rechner und Windows-Version, jeder Schritt beider Phasen mit Ergebnis, jede Anwendung mit Quelle (Offline-Cache oder
   online) und Ergebnis, installiertes Office und die konfigurierten Tweaks, Komponenten, Treiber, Dateien und Profile.
-  Läuft die letzte Phase im Benutzerkontext, öffnet sich der Bericht gleich.</dd>
+  Läuft die letzte Phase im Benutzerkontext, öffnet sich der Bericht gleich. Startet der Rechner am Ende neu (oder fährt
+  herunter) bzw. endet die Installation schon in Phase 1, öffnet er sich erst bei der nächsten Anmeldung.</dd>
 </dl>
 
 <h3>ISO-Abbild</h3>
@@ -1341,7 +1342,8 @@ product key.</p>
   public desktop and in the log folder) and <code>Installationsbericht.md</code> (log folder) are created: computer and
   Windows version, every step of both phases with its result, every application with its source (offline cache or
   online) and result, the installed Office and the configured tweaks, components, drivers, files and profiles. If the last
-  phase runs in the user context, the report opens right away.</dd>
+  phase runs in the user context, the report opens right away. If the computer restarts (or shuts down) at the end, or the
+  installation already ends in phase 1, it opens at the next sign-in.</dd>
 </dl>
 
 <h3>ISO image</h3>

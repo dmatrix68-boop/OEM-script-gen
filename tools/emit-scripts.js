@@ -133,7 +133,8 @@ const profiles = {
     s.tweaks.enabled = false;
     s.apps.cache = true; s.apps.waitNetwork = false; s.apps.sourceUpdate = false; s.apps.bootstrap = false;
     s.apps.retries = 0;
-    s.apps.items = [Importers.mkPkg({ id: 'OemTest.App', name: 'Testpaket', manager: 'winget' })];
+    s.apps.items = [Importers.mkPkg({ id: 'OemTest.App', name: 'Testpaket', manager: 'winget' }),
+      Importers.mkPkg({ id: 'OemTest.Zwei', name: 'Zweites Paket', manager: 'winget' })];
     return s;
   })(),
   regtest: (() => {

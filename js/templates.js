@@ -711,7 +711,11 @@ function New-OemReport {
     $af = Join-Path $Global:OemLogDir 'apps-ergebnis.json'
     if (Test-Path -LiteralPath $af) {
         try {
-            $apps = @(Get-Content -LiteralPath $af -Raw -Encoding UTF8 | ConvertFrom-Json)
+            <#  Erst in eine Variable: in Windows PowerShell 5.1 gibt ConvertFrom-Json
+                ein Array als EIN Objekt in die Pipeline - @(...) direkt darum
+                ergaebe eine einzige Zeile mit allen Paketen. #>
+            $parsed = Get-Content -LiteralPath $af -Raw -Encoding UTF8 | ConvertFrom-Json
+            $apps = @($parsed | ForEach-Object { $_ })
             $rows = New-Object System.Collections.ArrayList
             foreach ($a in $apps) {
                 if (-not $a) { continue }
@@ -1066,12 +1070,25 @@ if ($Phase -eq 'Setup') {
 
     if (st.options.report !== false) {
       const last = needPhase2 ? "$Phase -eq 'FirstLogon' -or $Phase -eq 'Manual'" : "$Phase -eq 'Setup' -or $Phase -eq 'Manual'";
+      /*  Startet der Rechner gleich neu (oder endet die Installation in Phase 1,
+          vor der ersten Anmeldung), oeffnet sich der Bericht erst bei der
+          naechsten Anmeldung - per RunOnce. */
+      const restart = st.options.finish === 'reboot' || st.options.finish === 'shutdown';
       s += reportBlock(st) + toCRLF(`
 $reportFile = $null
 if (${last}) {
     try { $reportFile = New-OemReport } catch { Write-Log ('Installationsbericht nicht erstellt: ' + $_.Exception.Message) -Level Warn }
-    <# Im Benutzerkontext gleich anzeigen; als SYSTEM (geplante Aufgabe) sieht ihn niemand. #>
-    if ($reportFile -and -not (Test-OemSystem)) { try { Start-Process -FilePath $reportFile } catch { } }
+    if ($reportFile) {
+        if (${restart ? '$true' : "$Phase -eq 'Setup'"}) {
+            try {
+                Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Name 'OEM-Installationsbericht' -Value ('explorer.exe "' + $reportFile + '"') -Force
+                Write-Log 'Der Installationsbericht oeffnet sich nach dem Neustart bei der naechsten Anmeldung.'
+            } catch { Write-Log ('RunOnce fuer den Bericht nicht gesetzt: ' + $_.Exception.Message) -Level Warn }
+        } elseif (-not (Test-OemSystem)) {
+            <# Im Benutzerkontext gleich anzeigen; als SYSTEM (geplante Aufgabe) liegt er auf dem Desktop. #>
+            try { Start-Process -FilePath $reportFile } catch { }
+        }
+    }
 }
 `);
     }
@@ -3095,8 +3112,15 @@ ${items.map((p) => '    [pscustomobject]@{ Name = ' + psq(p.name || profileFile(
 function Invoke-ProfileKit {
     param([string[]]$Arguments)
     Write-Log ('profilekit ' + ($Arguments -join ' ')) -Level Debug
-    $out = & $exe @Arguments 2>&1
-    $code = $LASTEXITCODE
+    <# profilekit.exe schreibt UTF-8 - sonst steht im Protokoll Zeichensalat statt Umlauten #>
+    $oldEnc = $null
+    try { $oldEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
+    try {
+        $out = & $exe @Arguments 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        if ($oldEnc) { try { [Console]::OutputEncoding = $oldEnc } catch { } }
+    }
     foreach ($line in @($out)) {
         $text = [string]$line
         if ($text.Trim()) { Write-Log ('  ' + $text) }
