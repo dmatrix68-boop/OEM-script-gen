@@ -58,6 +58,7 @@
     'nav-eigene-befehle': 'Own commands',
     'nav-einstellungen': 'Settings',
     'nav-vorschau': 'Preview',
+    'nav-ueber': 'About',
     'dateien-irgendwo-ablegen-zum-importieren':
       'Drop files anywhere to import<br><small>.ubundle · .cmd · .ps1 · .reg · .xml · .json · .pkprofile</small>',
 
@@ -76,9 +77,9 @@
     'bestehende-skripte-und-paketlisten-einlesen':
       'Read in existing scripts and package lists. Recognised are UniGetUI bundles, winget exports, ' +
       '<code>SetupComplete.cmd</code>, ODT <code>Configuration.xml</code>, PowerShell scripts, <code>.reg</code> files, ' +
-      '<code>autounattend.xml</code>, AppLocker policies, Wi-Fi profiles and saved projects.',
+      '<code>autounattend.xml</code>, AppLocker policies, Wi-Fi profiles, Win-ProfileKit profiles (<code>.pkprofile</code>) and saved projects.',
     'auswaehlen': 'select',
-    'ubundle-json-cmd-bat-ps1': '.ubundle · .json · .yaml · .cmd/.bat · .ps1 · .reg · autounattend.xml · Configuration.xml · AppLocker.xml · Wi-Fi profile.xml · .oemproj.json · .exe/.msi',
+    'ubundle-json-cmd-bat-ps1': '.ubundle · .json · .yaml · .cmd/.bat · .ps1 · .reg · autounattend.xml · Configuration.xml · AppLocker.xml · Wi-Fi profile.xml · .pkprofile · .oemproj.json · .exe/.msi',
     'unigetui-bundle-importieren': 'Import a UniGetUI bundle',
     'in-unigetui-pakete-buendel-buendel':
       'In UniGetUI: <i>Package bundles → Export bundle</i>. Supported are JSON ' +
@@ -210,6 +211,37 @@
 
     /* Vorschau */
     'vorschau-2': 'Preview',
+
+    /* Über */
+    'ueber-titel': 'About the OEM Script Generator',
+    'ueber-tab-ueber': 'About',
+    'ueber-tab-lizenzen': 'Licenses',
+    'ueber-tab-mitwirkende': 'Contributors',
+    'ueber-von': 'by Dirk Müller',
+    'ueber-beschreibung':
+      'Builds a ready-made <code>$OEM$</code> folder structure for Windows 11 installation media: applications via winget and other ' +
+      'package managers, Office via ODT, tweaks, bloatware removal, Windows components, drivers, your own files, Win-ProfileKit ' +
+      'profiles and an answer file. Runs entirely in the browser – no installation and no server; projects and files never leave ' +
+      'your computer.',
+    'ueber-haftung-titel': 'Disclaimer',
+    'ueber-haftung':
+      'Private project without warranty. The generated scripts make deep changes to Windows – try them on a test VM first. ' +
+      'The generator is not affiliated with Microsoft or the supported package managers.',
+    'ueber-links': 'Useful links',
+    'ueber-link-projekt': 'OEM Script Generator on GitHub',
+    'ueber-link-releases': 'Downloads (releases)',
+    'ueber-link-problem': 'Report a problem or suggest a feature',
+    'ueber-link-profil': 'Dirk Müller on GitHub',
+    'ueber-link-profilekit': 'Win-ProfileKit – program and Windows settings as profiles',
+    'ueber-lizenz': 'The OEM Script Generator is licensed under the GNU General Public License v3.0.',
+    'ueber-drittanbieter': 'Third party',
+    'ueber-drittanbieter-hinweis':
+      'The answer file designer is a JavaScript port of this generator (license text in <code>vendor/schneegans/LICENSE.txt</code>). ' +
+      'Package managers, the Office Deployment Tool and Win-ProfileKit are not bundled but downloaded on the target computer or ' +
+      'added by you; their own terms apply.',
+    'ueber-rolle-autor': 'Idea, concept, testing and maintenance',
+    'ueber-rolle-schneegans': 'unattend-generator – the basis of the answer file designer',
+    'ueber-rolle-ki': 'Programming with AI assistance',
     'kopieren': 'Copy',
     'einzeln-laden': 'Download single file',
     'nav-treiber': 'Drivers',
@@ -449,6 +481,7 @@
     'profile-lead': 'Ship the program and Windows settings of a reference user: Win-ProfileKit profiles (<code>.pkprofile</code>) are '
       + 'applied to the users after the installations; the Windows settings can be written to the Default profile in phase 1 already.',
     'profile-exe-waehlen': 'Choose profilekit.exe',
+    'profile-exe-download': 'Download the latest profilekit.exe (profilekit-cli-…-win-x64.zip)',
     'profile-hinzufuegen': 'Add profiles',
     'profile-pakete-uebernehmen': 'Add winget packages to the applications',
     'profile-nur-zip': 'Profiles and profilekit.exe are only shipped in the ZIP, not stored in the project file.',
@@ -731,6 +764,8 @@
     'aktiv': 'on',
     'aus': 'off',
     'im Archiv': 'in the archive',
+    'Profile': 'Profiles',
+    'Phase 1 + 2': 'Phase 1 + 2',
     'AppX-Pakete': 'AppX packages',
     'Architektur': 'Architecture',
     'Kanal': 'Channel',
@@ -1034,6 +1069,7 @@
     '{0} Pakete in die Anwendungen übernommen.': '{0} packages added to the applications.',
     'Alle Pakete der Profile sind schon in der Liste.': 'All packages of the profiles are already in the list.',
     'profilekit.exe ({0})': 'profilekit.exe ({0})',
+    'profilekit.exe {0} ({1})': 'profilekit.exe {0} ({1})',
     'profilekit.exe fehlt – wird als Hinweisdatei angelegt': 'profilekit.exe missing – a note file is created instead',
     'Keine Profile hinzugefügt.': 'No profiles added.',
     '{0} Programme, {1} Windows': '{0} programs, {1} Windows',

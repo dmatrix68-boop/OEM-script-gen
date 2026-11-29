@@ -706,9 +706,36 @@
     };
   }
 
+  /*  Version einer EXE aus der Versionsressource (VS_VERSIONINFO): sucht den UTF-16-Schlüssel
+      ProductVersion (sonst FileVersion) und liest den Wert dahinter. Bei profilekit.exe ist das die
+      Release-Version, z. B. "1.2.0+abc123" → "1.2.0". Die Ressource liegt im vorderen Teil der Datei
+      (Apphost vor dem angehängten Bundle), daher reicht der Anfang. null, wenn nichts gefunden. */
+  function readExeVersion(bytes) {
+    if (!bytes || bytes.length < 64 || bytes[0] !== 0x4d || bytes[1] !== 0x5a) return null;   // "MZ"
+    for (const key of ['ProductVersion', 'FileVersion']) {
+      const needle = [];
+      for (const ch of key + '\0') { needle.push(ch.charCodeAt(0), 0); }
+      outer:
+      for (let i = 6; i <= bytes.length - needle.length; i++) {
+        for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
+        let p = (i + needle.length + 3) & ~3;   // Wert ist auf 32 Bit ausgerichtet
+        let value = '';
+        while (p + 1 < bytes.length && value.length < 64) {
+          const c = bytes[p] | (bytes[p + 1] << 8);
+          if (c === 0) break;
+          value += String.fromCharCode(c);
+          p += 2;
+        }
+        value = value.split('+')[0].trim();
+        if (/^\d+(\.\d+)+/.test(value)) return value;
+      }
+    }
+    return null;
+  }
+
   global.Importers = {
     parseBundle, parseSetupComplete, parseOfficeConfig, parseUnattend, patchUnattend,
     ensureSilentDisplay, detectType, normManager, mkPkg, dedupe, parseReg, decodeRegBytes,
-    readZipEntry, parsePkProfile
+    readZipEntry, parsePkProfile, readExeVersion
   };
 })(window);

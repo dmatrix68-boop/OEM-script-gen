@@ -1048,7 +1048,9 @@
   function renderProfiles() {
     const exeInfo = $('#profilesExeInfo');
     exeInfo.textContent = state.profiles.exe
-      ? F('profilekit.exe ({0})', fmtSize(byteSize(state.profiles.exe)))
+      ? (state.profiles.exeVersion
+        ? F('profilekit.exe {0} ({1})', state.profiles.exeVersion, fmtSize(byteSize(state.profiles.exe)))
+        : F('profilekit.exe ({0})', fmtSize(byteSize(state.profiles.exe))))
       : T('profilekit.exe fehlt – wird als Hinweisdatei angelegt');
     exeInfo.style.color = state.profiles.exe ? '' : 'var(--warn)';
 
@@ -1523,7 +1525,9 @@
       { on: state.features.enabled && state.features.selected.length > 0, k: T('Komponenten'), v: state.features.selected.length, d: T(state.features.phase === 'setup' ? 'Phase 1' : 'Phase 2') },
       { on: state.drivers.enabled && state.drivers.items.some((d) => d.enabled), k: T('Treiber'), v: state.drivers.items.filter((d) => d.enabled).length,
         d: state.drivers.items.some((d) => d.enabled && d.dest !== 'winpe') ? T(state.drivers.phase === 'setup' ? 'Phase 1' : 'Phase 2') : T('Windows Setup') },
-      { on: state.files.items.some((f) => f.enabled), k: T('Eigene Dateien'), v: state.files.items.filter((f) => f.enabled).length, d: T('im Archiv') }
+      { on: state.files.items.some((f) => f.enabled), k: T('Eigene Dateien'), v: state.files.items.filter((f) => f.enabled).length, d: T('im Archiv') },
+      { on: state.profiles.enabled && Templates.activeProfiles(state).length > 0, k: T('Profile'), v: Templates.activeProfiles(state).length,
+        d: T(Templates.moduleList(state, 'setup').some((m) => /Restore-Profile/.test(m[0])) ? 'Phase 1 + 2' : 'Phase 2') }
     ];
     cards.innerHTML = '';
     data.forEach((c) => {
@@ -1928,6 +1932,7 @@
     const clone = JSON.parse(JSON.stringify(state, (k, v) => (k === 'blob' || k === 'exe' ? undefined : v)));
     clone.files.items.forEach((f) => { f.blobPresent = false; });
     clone.profiles.exePresent = false;
+    delete clone.profiles.exeVersion;
     clone.profiles.items.forEach((p) => { p.blobPresent = false; });
     /* Treiberdateien gehoeren nicht in die Projektdatei - auch nicht als Liste. */
     clone.drivers.items.forEach((d, i) => {
@@ -1968,6 +1973,7 @@
     }));
     state.profiles.exe = null;
     state.profiles.exePresent = false;
+    state.profiles.exeVersion = null;
     state.profiles.items = (state.profiles.items || []).map((p) => ({
       name: String(p.name || 'Profil'), user: String(p.user || ''), enabled: p.enabled !== false,
       profileName: String(p.profileName || ''), sourceUser: String(p.sourceUser || ''), sourceMachine: String(p.sourceMachine || ''),
@@ -3120,6 +3126,12 @@
       syncInputs(); renderDrivers(); refresh();
     });
 
+    /* Seite "Über": Reiter */
+    $$('[data-about-tab]').forEach((b) => b.addEventListener('click', () => {
+      $$('[data-about-tab]').forEach((x) => x.classList.toggle('active', x === b));
+      $$('[data-about-panel]').forEach((p) => { p.hidden = p.dataset.aboutPanel !== b.dataset.aboutTab; });
+    }));
+
     /* Win-ProfileKit */
     $('#btnProfilesAdd').addEventListener('click', () => $('#profilesInput').click());
     $('#btnProfilesExe').addEventListener('click', () => $('#profilesExeInput').click());
@@ -3129,12 +3141,15 @@
       e.target.value = '';
       renderProfiles(); refresh();
     });
-    $('#profilesExeInput').addEventListener('change', (e) => {
+    $('#profilesExeInput').addEventListener('change', async (e) => {
       const f = e.target.files[0];
       e.target.value = '';
       if (!f) return;
       if (!/\.exe$/i.test(f.name)) { toast(T('Bitte profilekit.exe wählen.'), 'err'); return; }
       state.profiles.exe = f; state.profiles.exePresent = true;
+      /* Version anzeigen, damit sichtbar ist, welche profilekit.exe ins Paket geht */
+      try { state.profiles.exeVersion = Importers.readExeVersion(new Uint8Array(await f.slice(0, 8 * 1024 * 1024).arrayBuffer())); }
+      catch (err) { state.profiles.exeVersion = null; }
       renderProfiles(); refresh();
     });
 
@@ -3271,6 +3286,8 @@
   function init() {
     const ver = $('#appVersion');
     if (ver && window.APP_VERSION) ver.textContent = 'V' + window.APP_VERSION;
+    const aboutVer = $('#aboutVersion');
+    if (aboutVer && window.APP_VERSION) aboutVer.textContent = 'V' + window.APP_VERSION;
     bindAll();
     wire();
     setupHelp();

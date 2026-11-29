@@ -92,6 +92,18 @@ function state(ctx) {
   } catch (e) { threw = /profile\.json/.test(e.message); }
   check(threw, 'ZIP ohne profile.json wird abgewiesen');
 
+  console.log('Version der profilekit.exe');
+  {
+    /* MZ-Kopf + VS_VERSIONINFO-artiger String: Schlüssel UTF-16, Wert auf 32 Bit ausgerichtet */
+    const enc = (t) => { const a = []; for (const ch of t) a.push(ch.charCodeAt(0), 0); return a; };
+    const bytes = [0x4d, 0x5a]; while (bytes.length < 101) bytes.push(0);
+    bytes.push(...enc('ProductVersion\0'));
+    while (bytes.length % 4) bytes.push(0);
+    bytes.push(...enc('1.2.0+70511238\0'));
+    check(ctx.Importers.readExeVersion(new Uint8Array(bytes)) === '1.2.0', 'ProductVersion gelesen, Commit-Anhang entfernt');
+    check(ctx.Importers.readExeVersion(new TextEncoder().encode('kein exe')) === null, 'keine EXE -> null');
+  }
+
   console.log('Erzeugung');
   const st = state(ctx);
   st.profiles.exe = new Blob(['MZ']); st.profiles.exePresent = true;
