@@ -45,6 +45,7 @@
     <button class="nav-item" data-view="answer"><span class="ico">✎</span><span data-i18n="nav-antwortdatei">Antwortdatei</span></button>
     <button class="nav-item" data-view="settings"><span class="ico">⚒</span><span data-i18n="nav-einstellungen">Einstellungen</span></button>
     <button class="nav-item" data-view="preview"><span class="ico">◲</span><span data-i18n="nav-vorschau">Vorschau</span></button>
+    <button class="nav-item" data-view="about"><span class="ico">ⓘ</span><span data-i18n="nav-ueber">Über</span></button>
     <div class="sidebar-foot">
       <div id="dropHint" class="drop-hint" data-i18n="dateien-irgendwo-ablegen-zum-importieren">Dateien irgendwo ablegen zum Importieren<br><small>.ubundle · .cmd · .ps1 · .reg · .xml · .json · .pkprofile</small></div>
     </div>
@@ -77,13 +78,13 @@
       <h2 data-i18n="import-2">Import</h2>
       <p class="lead" data-i18n="bestehende-skripte-und-paketlisten-einlesen">Bestehende Skripte und Paketlisten einlesen. Erkannt werden UniGetUI-Bundles, winget-Exporte,
       <code>SetupComplete.cmd</code>, ODT-<code>Configuration.xml</code>, PowerShell-Skripte, <code>.reg</code>-Dateien,
-      <code>autounattend.xml</code>, AppLocker-Richtlinien, WLAN-Profile und gespeicherte Projekte.</p>
+      <code>autounattend.xml</code>, AppLocker-Richtlinien, WLAN-Profile, Win-ProfileKit-Profile (<code>.pkprofile</code>) und gespeicherte Projekte.</p>
 
       <div class="dropzone" id="dropzone">
         <div class="dz-inner">
           <div class="dz-ico">↧</div>
           <div><span data-i18n="dateien-hierher-ziehen-oder"><b>Dateien hierher ziehen</b> oder </span><button class="btn small" id="btnPickFiles" data-i18n="auswaehlen">auswählen</button></div>
-          <div class="dz-types" data-i18n="ubundle-json-cmd-bat-ps1">.ubundle · .json · .yaml · .cmd/.bat · .ps1 · .reg · autounattend.xml · Configuration.xml · AppLocker.xml · WLAN-Profil.xml · .oemproj.json · .exe/.msi</div>
+          <div class="dz-types" data-i18n="ubundle-json-cmd-bat-ps1">.ubundle · .json · .yaml · .cmd/.bat · .ps1 · .reg · autounattend.xml · Configuration.xml · AppLocker.xml · WLAN-Profil.xml · .pkprofile · .oemproj.json · .exe/.msi</div>
         </div>
         <input type="file" id="fileInput" multiple hidden>
       </div>
@@ -1027,6 +1028,69 @@
           </div>
           <pre id="previewBody" class="code"></pre>
         </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-about">
+      <h2 data-i18n="ueber-titel">Über den OEM Script Generator</h2>
+      <div class="about-tabs" role="tablist">
+        <button class="btn small active" type="button" data-about-tab="about" data-i18n="ueber-tab-ueber">Über</button>
+        <button class="btn small" type="button" data-about-tab="licenses" data-i18n="ueber-tab-lizenzen">Lizenzen</button>
+        <button class="btn small" type="button" data-about-tab="contributors" data-i18n="ueber-tab-mitwirkende">Mitwirkende</button>
+      </div>
+
+      <div class="about-panel" data-about-panel="about">
+        <div class="about-head">
+          <span class="logo">$OEM$</span>
+          <div>
+            <h3>OEM Script Generator <span class="version" id="aboutVersion"></span></h3>
+            <div class="muted" data-i18n="ueber-von">von Dirk Müller</div>
+          </div>
+        </div>
+        <p class="lead" data-i18n="ueber-beschreibung">Erzeugt eine fertige <code>$OEM$</code>-Ordnerstruktur für Windows-11-Installationsmedien:
+        Anwendungen per winget und weiteren Paketmanagern, Office per ODT, Tweaks, Bloatware-Entfernung, Windows-Komponenten,
+        Treiber, eigene Dateien, Win-ProfileKit-Profile und eine Antwortdatei. Läuft vollständig im Browser – ohne Installation
+        und ohne Server; Projekte und Dateien verlassen den Rechner nicht.</p>
+        <div class="about-warn">
+          <b data-i18n="ueber-haftung-titel">Haftungsausschluss</b>
+          <p data-i18n="ueber-haftung">Privates Projekt ohne Gewähr. Die erzeugten Skripte verändern Windows tiefgreifend – vor dem
+          Einsatz an einer Test-VM ausprobieren. Der Generator steht in keiner Verbindung zu Microsoft oder den unterstützten
+          Paketmanagern.</p>
+        </div>
+        <h3 data-i18n="ueber-links">Nützliche Links</h3>
+        <ul class="about-links">
+          <li><a href="https://github.com/dmatrix68-boop/OEM-script-gen" target="_blank" rel="noopener" data-i18n="ueber-link-projekt">OEM Script Generator auf GitHub</a></li>
+          <li><a href="https://github.com/dmatrix68-boop/OEM-script-gen/releases" target="_blank" rel="noopener" data-i18n="ueber-link-releases">Downloads (Releases)</a></li>
+          <li><a href="https://github.com/dmatrix68-boop/OEM-script-gen/issues/new" target="_blank" rel="noopener" data-i18n="ueber-link-problem">Ein Problem melden oder eine Funktion vorschlagen</a></li>
+          <li><a href="https://github.com/dmatrix68-boop" target="_blank" rel="noopener" data-i18n="ueber-link-profil">Dirk Müller auf GitHub</a></li>
+          <li><a href="https://github.com/dmatrix68-boop/Win-ProfileKit" target="_blank" rel="noopener" data-i18n="ueber-link-profilekit">Win-ProfileKit – Programm- und Windows-Einstellungen als Profile</a></li>
+        </ul>
+      </div>
+
+      <div class="about-panel" data-about-panel="licenses" hidden>
+        <p data-i18n="ueber-lizenz">Der OEM Script Generator steht unter der GNU General Public License v3.0.</p>
+        <p><a href="https://github.com/dmatrix68-boop/OEM-script-gen/blob/main/LICENSE" target="_blank" rel="noopener">GNU GPL v3.0</a></p>
+        <h3 data-i18n="ueber-drittanbieter">Drittanbieter</h3>
+        <table class="tbl">
+          <tbody>
+            <tr><td><b>unattend-generator</b> – Christoph Schneegans</td><td>MIT</td>
+              <td><a href="https://github.com/cschneegans/unattend-generator" target="_blank" rel="noopener">github.com/cschneegans/unattend-generator</a></td></tr>
+          </tbody>
+        </table>
+        <p class="hint" data-i18n="ueber-drittanbieter-hinweis">Der Antwortdatei-Designer ist eine Portierung dieses Generators nach JavaScript
+        (Lizenztext in <code>vendor/schneegans/LICENSE.txt</code>). Paketmanager, Office Deployment Tool und Win-ProfileKit werden
+        nicht mitgeliefert, sondern auf dem Zielrechner geladen bzw. von dir hinzugefügt; es gelten deren eigene Bedingungen.</p>
+      </div>
+
+      <div class="about-panel" data-about-panel="contributors" hidden>
+        <dl class="about-people">
+          <dt>Dirk Müller</dt>
+          <dd data-i18n="ueber-rolle-autor">Idee, Konzept, Tests und Projektpflege</dd>
+          <dt>Christoph Schneegans</dt>
+          <dd data-i18n="ueber-rolle-schneegans">unattend-generator – Vorlage für den Antwortdatei-Designer</dd>
+          <dt>Claude Code (Anthropic) · GitHub Copilot</dt>
+          <dd data-i18n="ueber-rolle-ki">Programmierung mit KI-Unterstützung</dd>
+        </dl>
       </div>
     </section>
 

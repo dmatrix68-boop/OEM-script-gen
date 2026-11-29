@@ -1525,7 +1525,9 @@
       { on: state.features.enabled && state.features.selected.length > 0, k: T('Komponenten'), v: state.features.selected.length, d: T(state.features.phase === 'setup' ? 'Phase 1' : 'Phase 2') },
       { on: state.drivers.enabled && state.drivers.items.some((d) => d.enabled), k: T('Treiber'), v: state.drivers.items.filter((d) => d.enabled).length,
         d: state.drivers.items.some((d) => d.enabled && d.dest !== 'winpe') ? T(state.drivers.phase === 'setup' ? 'Phase 1' : 'Phase 2') : T('Windows Setup') },
-      { on: state.files.items.some((f) => f.enabled), k: T('Eigene Dateien'), v: state.files.items.filter((f) => f.enabled).length, d: T('im Archiv') }
+      { on: state.files.items.some((f) => f.enabled), k: T('Eigene Dateien'), v: state.files.items.filter((f) => f.enabled).length, d: T('im Archiv') },
+      { on: state.profiles.enabled && Templates.activeProfiles(state).length > 0, k: T('Profile'), v: Templates.activeProfiles(state).length,
+        d: T(Templates.moduleList(state, 'setup').some((m) => /Restore-Profile/.test(m[0])) ? 'Phase 1 + 2' : 'Phase 2') }
     ];
     cards.innerHTML = '';
     data.forEach((c) => {
@@ -3124,6 +3126,12 @@
       syncInputs(); renderDrivers(); refresh();
     });
 
+    /* Seite "Über": Reiter */
+    $$('[data-about-tab]').forEach((b) => b.addEventListener('click', () => {
+      $$('[data-about-tab]').forEach((x) => x.classList.toggle('active', x === b));
+      $$('[data-about-panel]').forEach((p) => { p.hidden = p.dataset.aboutPanel !== b.dataset.aboutTab; });
+    }));
+
     /* Win-ProfileKit */
     $('#btnProfilesAdd').addEventListener('click', () => $('#profilesInput').click());
     $('#btnProfilesExe').addEventListener('click', () => $('#profilesExeInput').click());
@@ -3278,6 +3286,8 @@
   function init() {
     const ver = $('#appVersion');
     if (ver && window.APP_VERSION) ver.textContent = 'V' + window.APP_VERSION;
+    const aboutVer = $('#aboutVersion');
+    if (aboutVer && window.APP_VERSION) aboutVer.textContent = 'V' + window.APP_VERSION;
     bindAll();
     wire();
     setupHelp();
