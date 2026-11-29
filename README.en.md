@@ -44,6 +44,9 @@ unpack the ZIP and open `index.html`. Inside the package the screenshots are lin
   over and installed appropriately; Chocolatey is installed on demand. Export
   produces a `.ubundle` again that UniGetUI can read back. The package list can
   be sorted by clicking a column header; the installation order stays as it is.
+* **Offline cache** – download the setup files of the WinGet packages in advance and
+  put them on the medium; installing then needs no download, not even a network.
+  Running the cache script again only downloads newer versions (see below).
 * **Microsoft Office (ODT)** – import or edit Configuration.xml, with an analysis
   (products, languages, channel) and a check for unattended installation. Runs in
   phase 2 by default, because the Deployment Tool downloads the installation files
@@ -372,6 +375,47 @@ the App Installer is an MSIX package that is not in the search path under SYSTEM
 packages that install per user only fail without a user profile. That is why phase 2
 is preselected for applications.
 
+### Offline cache for WinGet packages
+
+With **Download setup files in advance (offline cache)** under *Applications* the
+installers are already on the medium. Install-Apps.ps1 then has nothing to
+download and works without a network. Since it doesn't need winget for that, it
+also works as SYSTEM in phase 1.
+
+The browser cannot download the installers – the vendors' servers do not allow
+downloads from web pages (CORS). `Update-AppCache.ps1`, generated with the
+current package list, does that instead:
+
+1. **Update cache …** saves `Update-AppCache.ps1`, preferably to a fixed folder on
+   the preparation PC (Windows 10/11, winget 1.8 or newer).
+2. Run it there: `powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1`.
+   For each package `winget download` fetches the setup file and manifest into
+   `Cache\<package ID>\`. The script evaluates the manifest (installer type,
+   silent switches, success codes, dependencies) and stores the result as
+   `oem-cache.json` next to them. Dependencies from the manifest (e.g. VC++
+   runtimes) end up in the cache as well.
+3. **Load cache folder** and select the folder `Cache`. The table shows the cached
+   version of each package. On export (ZIP, folder, ISO) the files go to
+   `Apps\Cache`.
+
+**Updating:** after changing the list, save the script again and run it. It
+checks the current version with `winget show` and only downloads missing or
+newer packages; packages no longer in the list are removed (`-KeepOthers`
+prevents that, `-Force` downloads everything again). Then load the folder
+again. The script is also in the package under `Apps\Update-AppCache.ps1`.
+Whoever unpacks the ZIP can run it there – the cache then goes straight into
+`Apps\Cache`.
+
+On the target system Install-Apps.ps1 installs a cached package directly:
+MSI/WiX via `msiexec /i … /quiet /norestart` (with `ALLUSERS=1` for
+`--scope machine`), Inno Setup, NSIS and Burn with their default silent switches,
+EXE installers with the silent switch from the manifest, ZIP with a nested
+installer and MSIX/AppX. `--override` and `--custom` from the extra arguments
+apply here too. If a package is missing from the cache, cannot be installed
+offline (e.g. `portable`, Store packages) or the installation fails, winget takes
+over online as before. Without a network only the cached packages are
+installed. The cache only works with the method *one command per package*.
+
 ## Answer file designer
 
 The **Answer file** page creates a complete `autounattend.xml`: image language, up to three
@@ -467,6 +511,8 @@ sources/$OEM$/  or  $OEM$/
     │                                       Invoke-Custom
     ├── Office/Configuration.xml
     ├── Apps/  Paketliste.csv, packages.json, *.ubundle
+    │   ├── Update-AppCache.ps1            fill/update the offline cache
+    │   └── Cache/<package ID>/            setup files (offline cache)
     └── Logs/                              logs and transcripts
 ```
 

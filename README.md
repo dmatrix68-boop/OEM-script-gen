@@ -45,6 +45,9 @@ ZIP entpacken, `index.html` öffnen. Im Paket sind die Screenshots nur verlinkt.
   Beim Export entsteht wieder ein `.ubundle`, das UniGetUI einlesen kann.
   Die Paketliste lässt sich per Klick auf den Spaltenkopf sortieren; die
   Installationsreihenfolge bleibt davon unberührt.
+* **Offline-Cache** – die Setup-Dateien der WinGet-Pakete vorab laden und mit aufs
+  Medium nehmen; installiert wird dann ohne Download, auch ohne Netzwerk.
+  Ein erneuter Lauf des Cache-Skripts lädt nur neuere Versionen (siehe unten).
 * **Microsoft Office (ODT)** – Configuration.xml importieren oder bearbeiten, mit
   Auswertung (Produkte, Sprachen, Kanal) und Prüfung auf unbeaufsichtigte
   Installation. Läuft standardmäßig in Phase 2, weil das Deployment Tool die
@@ -384,6 +387,47 @@ unter `Program Files\WindowsApps` selbst auf), und Pakete, die ausschließlich
 benutzerbezogen installieren, schlagen ohne Benutzerprofil fehl. Deshalb ist für
 Anwendungen standardmäßig Phase 2 vorgewählt.
 
+### Offline-Cache für WinGet-Pakete
+
+Mit **Setup-Dateien vorab herunterladen (Offline-Cache)** unter *Anwendungen*
+liegen die Installer schon auf dem Medium. Install-Apps.ps1 muss dann nichts mehr
+laden und kommt ohne Netzwerk aus. Weil es winget dafür nicht braucht,
+funktioniert das auch als SYSTEM in Phase 1.
+
+Laden kann der Browser die Installer nicht – die Server der Hersteller erlauben
+Webseiten keinen Download (CORS). Das übernimmt `Update-AppCache.ps1`, das der
+Generator mit der aktuellen Paketliste erzeugt:
+
+1. **Cache aktualisieren …** speichert `Update-AppCache.ps1`, am besten in einen
+   festen Ordner auf dem Vorbereitungsrechner (Windows 10/11, winget 1.8 oder neuer).
+2. Dort ausführen: `powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1`.
+   Je Paket lädt `winget download` Setup-Datei und Manifest nach
+   `Cache\<Paket-ID>\`. Das Skript wertet das Manifest aus (Installertyp, stille
+   Schalter, Erfolgscodes, Abhängigkeiten) und legt das Ergebnis als
+   `oem-cache.json` daneben. Abhängigkeiten aus dem Manifest (z. B. VC++-Runtimes)
+   landen ebenfalls im Cache.
+3. **Cache-Ordner einlesen** und den Ordner `Cache` wählen. Die Tabelle zeigt je
+   Paket die Version im Cache. Beim Export (ZIP, Ordner, ISO) kommen die Dateien
+   nach `Apps\Cache`.
+
+**Aktualisieren:** Das Skript nach Änderungen an der Liste erneut speichern und
+ausführen. Es fragt per `winget show` die aktuelle Version ab und lädt nur
+fehlende oder neuere Pakete; Pakete, die nicht mehr in der Liste stehen, entfernt
+es (`-KeepOthers` verhindert das, `-Force` lädt alles neu). Danach den Ordner neu
+einlesen. Das Skript liegt auch im Paket unter `Apps\Update-AppCache.ps1`. Wer
+das ZIP entpackt, kann es dort ausführen – der Cache landet dann direkt in
+`Apps\Cache`.
+
+Auf dem Zielsystem installiert Install-Apps.ps1 ein Paket aus dem Cache direkt:
+MSI/WiX über `msiexec /i … /quiet /norestart` (bei `--scope machine` mit
+`ALLUSERS=1`), Inno Setup, NSIS und Burn mit ihren stillen Standardschaltern,
+EXE-Installer mit dem stillen Schalter aus dem Manifest, ZIP mit eingebettetem
+Installer und MSIX/AppX. `--override` und `--custom` aus den Zusatzargumenten
+gelten auch hier. Fehlt ein Paket im Cache, ist es nicht offline installierbar
+(z. B. `portable`, Store-Pakete) oder scheitert die Installation, übernimmt winget
+wie bisher online. Gibt es kein Netzwerk, werden nur die Pakete aus dem Cache
+installiert. Der Cache wirkt nur mit der Methode *Einzelbefehle je Paket*.
+
 ## Antwortdatei-Designer
 
 Die Seite **Antwortdatei** erzeugt eine vollständige `autounattend.xml`: Sprache des
@@ -481,6 +525,8 @@ sources/$OEM$/  bzw.  $OEM$/
     │                                       Invoke-Custom
     ├── Office/Configuration.xml
     ├── Apps/  Paketliste.csv, packages.json, *.ubundle
+    │   ├── Update-AppCache.ps1            Offline-Cache füllen/aktualisieren
+    │   └── Cache/<Paket-ID>/              Setup-Dateien (Offline-Cache)
     └── Logs/                              Protokolle und Transcripts
 ```
 

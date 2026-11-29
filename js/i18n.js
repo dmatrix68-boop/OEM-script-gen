@@ -95,6 +95,15 @@
     /* Anwendungen */
     'anwendungen': 'Applications',
     'modul-aktiv': 'Module active',
+    'apps-cache-schalter': 'Download setup files in advance (offline cache)',
+    'apps-cache-intro': 'The browser may not download the installers itself – a script on a Windows PC with winget 1.8 or newer does that. '
+      + '<b>Update cache</b> saves <code>Update-AppCache.ps1</code> with the current package list; when run, it downloads new and newer setup files '
+      + 'into the folder <code>Cache</code> next to it and leaves unchanged ones alone. Then <b>Load cache folder</b>: on export (ZIP, folder, ISO) the files '
+      + 'go to <code>Apps\\Cache</code>, and Install-Apps.ps1 installs them without downloading – even without network and in phase 1. '
+      + 'Anything missing is installed online by winget as before.',
+    'apps-cache-aktualisieren': 'Update cache …',
+    'apps-cache-einlesen': 'Load cache folder',
+    'apps-cache-verwerfen': 'Discard loaded cache',
     'ausfuehrungsphase': 'Execution phase',
     'phase-2-nach-erster-anmeldung': 'Phase 2 – after first sign-in (recommended)',
     'phase-1-direkt-in-setupcomplete': 'Phase 1 – directly in SetupComplete (SYSTEM)',
@@ -1063,6 +1072,27 @@
     '– Das ZIP ist größer als 4 GB. Liegt das Ziel auf einem FAT32-Laufwerk (viele USB-Sticks)? FAT32 erlaubt höchstens 4 GB je Datei – das ZIP auf die Festplatte speichern oder „In Ordner exportieren“ verwenden.': '– The ZIP is larger than 4 GB. Is the target on a FAT32 drive (many USB sticks)? FAT32 allows 4 GB per file at most – save the ZIP to the hard disk or use “Export to folder”.',
     'Das ZIP ist größer als 4 GB (ZIP64). Auf FAT32-Laufwerken lässt es sich nicht speichern – dort „In Ordner exportieren“ verwenden.': 'The ZIP is larger than 4 GB (ZIP64). It cannot be saved on FAT32 drives – use “Export to folder” there.',
     'Die Datei ist nicht mehr lesbar – sie wurde seit dem Hinzufügen geändert, verschoben oder gelöscht (etwa weil sie im Zielordner eines früheren Exports lag). Bitte neu zuordnen: {0}': 'The file is no longer readable – it was changed, moved or deleted since it was added (for example because it was in the target folder of an earlier export). Please assign it again: {0}',
+    /* Offline-Cache */
+    'Cache: Store-Paket, nur online': 'Cache: Store package, online only',
+    'Cache: fehlt – online': 'Cache: missing – online',
+    'Cache: {0}, nur online': 'Cache: {0}, online only',
+    'Stand {0}': 'As of {0}',
+    'Cache: {0}': 'Cache: {0}',
+    'Offline-Cache': 'offline cache',
+    'Der Offline-Cache wirkt nur mit „Einzelbefehle je Paket“ – winget import lädt alles selbst.': 'The offline cache only works with “Individual commands per package” – winget import downloads everything itself.',
+    'Keine WinGet-Pakete in der Liste – der Cache gilt nur für WinGet.': 'No WinGet packages in the list – the cache only covers WinGet.',
+    'Noch kein Cache eingelesen (zuletzt Ordner „{0}“) – bis dahin enthält das Paket nur Update-AppCache.ps1.': 'No cache loaded yet (last folder “{0}”) – until then the package only contains Update-AppCache.ps1.',
+    'Noch kein Cache eingelesen – bis dahin enthält das Paket nur Update-AppCache.ps1.': 'No cache loaded yet – until then the package only contains Update-AppCache.ps1.',
+    'Cache „{0}“: {1} von {2} Paketen offline installierbar, zusammen {3}.': 'Cache “{0}”: {1} of {2} packages installable offline, {3} in total.',
+    'Dazu Abhängigkeiten: {0}': 'Plus dependencies: {0}',
+    'Fehlen im Cache (Cache aktualisieren): {0}': 'Missing from the cache (update the cache): {0}',
+    'Nur online: {0}': 'Online only: {0}',
+    'Ablage „beide Orte“: Der Cache liegt doppelt im Paket.': 'Location “both”: the cache is in the package twice.',
+    'Update-AppCache.ps1 gespeichert.\n\nIn einer PowerShell in diesem Ordner ausführen:\n\n    powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1\n\nEs lädt fehlende und neuere Setup-Dateien in den Ordner „Cache“ daneben (unveränderte bleiben liegen) und entfernt Pakete, die nicht mehr in der Liste stehen. Danach hier „Cache-Ordner einlesen“ wählen und den Ordner „Cache“ angeben.':
+      'Update-AppCache.ps1 saved.\n\nRun it in a PowerShell in that folder:\n\n    powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1\n\nIt downloads missing and newer setup files into the folder “Cache” next to it (unchanged ones stay) and removes packages that are no longer in the list. Then choose “Load cache folder” here and select the folder “Cache”.',
+    'In diesem Ordner liegt kein Cache (oem-cache.json fehlt) – erst Update-AppCache.ps1 ausführen.': 'This folder contains no cache (oem-cache.json is missing) – run Update-AppCache.ps1 first.',
+    'Cache „{0}“ eingelesen: {1} Pakete.': 'Cache “{0}” loaded: {1} packages.',
+    'Pakete aus dem Offline-Cache installiert Install-Apps.ps1 dagegen direkt – das klappt auch als SYSTEM.': 'Packages from the offline cache, however, are installed directly by Install-Apps.ps1 – that works as SYSTEM too.',
     /* Win-ProfileKit */
     'Bitte profilekit.exe wählen.': 'Please choose profilekit.exe.',
     'Win-ProfileKit-Profil': 'Win-ProfileKit profile',

@@ -37,7 +37,9 @@
       apps: {
         enabled: true, phase: 'firstlogon', method: 'individual', retries: 2, packageTimeoutMin: 15,
         waitNetwork: true, sourceUpdate: true, bootstrap: true,
-        pinVersions: false, machineScope: false, items: []
+        pinVersions: false, machineScope: false, items: [],
+        /* Offline-Cache: cacheData (eingelesener Ordner) nur im Browser, nicht in der Projektdatei */
+        cache: false, cacheFolder: '', cacheData: null
       },
       office: {
         enabled: false, phase: 'firstlogon', setupSource: 'bundled',
@@ -144,6 +146,7 @@
     ['appsBootstrap', 'apps.bootstrap', 'bool'],
     ['appsPinVersions', 'apps.pinVersions', 'bool'],
     ['appsMachineScope', 'apps.machineScope', 'bool'],
+    ['appsCache', 'apps.cache', 'bool'],
     ['officeEnabled', 'office.enabled', 'bool'],
     ['officePhase', 'office.phase', 'text'],
     ['officeSetupSource', 'office.setupSource', 'text'],
@@ -293,6 +296,7 @@
         if (id === 'answerEnabled' || id.startsWith('ans')) renderAnswer();
         if (id === 'officeXml') renderOfficeSummary();
         if (id === 'tweaksPhase') renderTweaks();
+        if (id === 'appsCache' || id === 'appsMethod' || id === 'appsPinVersions' || id === 'appsMachineScope') renderApps();
         if (id === 'featuresPhase') renderFeatureHints();
         if ((id === 'setConfigSetMode' || id === 'setTrigger') && configSetActive() && state.paths.zipRoot === 'sources') {
           state.paths.zipRoot = 'both';
@@ -410,7 +414,16 @@
       mgrTd.appendChild(sel);
       tr.appendChild(mgrTd);
 
-      tr.appendChild(mkInput(p.version, (v) => { p.version = v; }));
+      const verTd = mkInput(p.version, (v) => { p.version = v; });
+      const cs = cacheStateOf(p);
+      if (cs) {
+        const note = document.createElement('div');
+        note.className = 'muted'; note.style.fontSize = '11px';
+        note.textContent = cs.text; note.title = cs.title || '';
+        if (cs.warn) note.style.color = 'var(--warn)';
+        verTd.appendChild(note);
+      }
+      tr.appendChild(verTd);
       tr.appendChild(mkInput(p.args, (v) => { p.args = v; }));
 
       const actTd = document.createElement('td');
@@ -432,6 +445,110 @@
     if (managers.includes('chocolatey')) hints.push(T('Chocolatey wird bei Bedarf automatisch nachinstalliert (Internetzugang nötig).'));
     if (managers.includes('npm') || managers.includes('pip')) hints.push(T('npm-/pip-Pakete setzen eine vorhandene Laufzeitumgebung voraus.'));
     $('#appsManagerHint').textContent = hints.join(' ');
+    renderAppsCache();
+  }
+
+  /* ---------------- Offline-Cache ---------------- */
+
+  /* Cache-Stand eines Pakets fuer die Tabelle; null = nichts anzeigen. */
+  function cacheStateOf(p) {
+    if (!Templates.appCacheActive(state) || !p.enabled || p.manager !== 'winget') return null;
+    if (/^msstore$/i.test(p.source || '')) return { text: T('Cache: Store-Paket, nur online'), warn: false };
+    const data = state.apps.cacheData;
+    if (!data) return null;
+    const e = data.entries[String(p.id).toLowerCase()];
+    if (!e) return { text: T('Cache: fehlt – online'), warn: true };
+    if (!e.installable) return { text: F('Cache: {0}, nur online', e.version), title: e.reason, warn: true };
+    return { text: F('Cache: {0}', e.version), title: e.updated ? F('Stand {0}', e.updated.replace('T', ' ')) : '' };
+  }
+
+  function renderAppsCache() {
+    const box = $('#appsCacheBox');
+    if (!box) return;
+    box.hidden = !state.apps.cache;
+    const st = $('#appsCacheStatus');
+    st.style.color = '';
+    if (!state.apps.cache) { st.textContent = ''; return; }
+    const lines = [];
+    if (state.apps.method === 'import') {
+      st.textContent = T('Der Offline-Cache wirkt nur mit „Einzelbefehle je Paket“ – winget import lädt alles selbst.');
+      st.style.color = 'var(--warn)';
+      return;
+    }
+    const pkgs = Templates.cachePackages(state);
+    const data = state.apps.cacheData;
+    if (!pkgs.length) lines.push(T('Keine WinGet-Pakete in der Liste – der Cache gilt nur für WinGet.'));
+    if (!data) {
+      lines.push(state.apps.cacheFolder
+        ? F('Noch kein Cache eingelesen (zuletzt Ordner „{0}“) – bis dahin enthält das Paket nur Update-AppCache.ps1.', state.apps.cacheFolder)
+        : T('Noch kein Cache eingelesen – bis dahin enthält das Paket nur Update-AppCache.ps1.'));
+    } else {
+      const used = Templates.cacheEntriesFor(state);
+      const ok = pkgs.filter((p) => { const e = data.entries[p.id.toLowerCase()]; return e && e.installable; });
+      const missing = pkgs.filter((p) => !data.entries[p.id.toLowerCase()]).map((p) => p.id);
+      const online = pkgs.map((p) => data.entries[p.id.toLowerCase()]).filter((e) => e && !e.installable);
+      const size = used.reduce((a, e) => a + e.size, 0);
+      lines.push(F('Cache „{0}“: {1} von {2} Paketen offline installierbar, zusammen {3}.', data.folder, ok.length, pkgs.length, fmtSize(size || 1)) +
+        (used.length > ok.length ? ' ' + F('Dazu Abhängigkeiten: {0}', used.filter((e) => !ok.some((p) => p.id.toLowerCase() === e.id.toLowerCase())).map((e) => e.id).join(', ')) : ''));
+      if (missing.length) lines.push(F('Fehlen im Cache (Cache aktualisieren): {0}', missing.join(', ')));
+      if (online.length) lines.push(F('Nur online: {0}', online.map((e) => e.id + ' (' + e.reason + ')').join(', ')));
+      if (missing.length || online.length) st.style.color = 'var(--warn)';
+      if (state.paths.zipRoot === 'both' && size) lines.push(T('Ablage „beide Orte“: Der Cache liegt doppelt im Paket.'));
+    }
+    st.textContent = lines.join('\n');
+    st.style.whiteSpace = 'pre-line';
+  }
+
+  /*  Cache aktualisieren: Update-AppCache.ps1 mit der aktuellen Paketliste
+      speichern - am selben Ort wie beim letzten Mal, damit es den vorhandenen
+      Cache daneben fortschreibt. Laden kann nur das Skript: die Server der
+      Hersteller erlauben Webseiten keinen Download (CORS). */
+  async function saveCacheScript() {
+    if (!Templates.cachePackages(state).length) { toast(T('Keine WinGet-Pakete in der Liste – der Cache gilt nur für WinGet.'), 'warn'); return; }
+    const text = '\uFEFF' + Templates.appCacheScript(state);
+    const handle = await pickSaveTarget('Update-AppCache.ps1', { id: 'oem-cache-script', description: 'PowerShell', accept: { 'text/plain': ['.ps1'] } });
+    if (handle === false) return;
+    try {
+      if (handle) { const w = await handle.createWritable(); await w.write(text); await w.close(); }
+      else download(new Blob([text], { type: 'text/plain' }), 'Update-AppCache.ps1');
+    } catch (e) { toast(F('Speichern fehlgeschlagen: {0}', e.message), 'err'); return; }
+    alert(T('Update-AppCache.ps1 gespeichert.\n\nIn einer PowerShell in diesem Ordner ausführen:\n\n    powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1\n\n' +
+      'Es lädt fehlende und neuere Setup-Dateien in den Ordner „Cache“ daneben (unveränderte bleiben liegen) und entfernt Pakete, die nicht mehr in der Liste stehen. ' +
+      'Danach hier „Cache-Ordner einlesen“ wählen und den Ordner „Cache“ angeben.'));
+  }
+
+  /*  Cache-Ordner einlesen ueber <input webkitdirectory>: die Schnittstelle mit
+      Ordner-Handles laesst beim Auflisten Dateitypen wie .exe/.msi weg (siehe
+      Treiber). Je Paket ein Unterordner mit oem-cache.json. */
+  async function loadCacheFolder(fileList) {
+    const files = Array.from(fileList || []);
+    const relOf = (f) => f.webkitRelativePath || f.name;
+    const jsons = files.filter((f) => /(^|\/)oem-cache\.json$/i.test(relOf(f)));
+    if (!jsons.length) {
+      toast(T('In diesem Ordner liegt kein Cache (oem-cache.json fehlt) – erst Update-AppCache.ps1 ausführen.'), 'warn');
+      return;
+    }
+    const entries = {};
+    for (const j of jsons) {
+      const rel = relOf(j);
+      const dir = rel.slice(0, rel.lastIndexOf('/'));
+      let info;
+      try { info = JSON.parse((await j.text()).replace(/^\uFEFF/, '')); } catch (e) { continue; }
+      const own = files.filter((f) => { const r = relOf(f); return r.startsWith(dir + '/') && r.indexOf('/', dir.length + 1) < 0; });
+      const id = String(info.Id || dir.split('/').pop());
+      entries[id.toLowerCase()] = {
+        id, version: String(info.Version || ''), installable: !!info.Installable, reason: String(info.Reason || ''),
+        deps: (Array.isArray(info.Dependencies) ? info.Dependencies : []).map(String), updated: String(info.Updated || ''),
+        size: own.reduce((a, f) => a + f.size, 0),
+        files: own.map((f) => ({ rel: f.name, blob: f }))
+      };
+    }
+    const folder = relOf(files[0]).split('/')[0];
+    state.apps.cacheData = { folder, entries };
+    state.apps.cacheFolder = folder;
+    const n = Object.keys(entries).length;
+    toast(F('Cache „{0}“ eingelesen: {1} Pakete.', folder, n), 'ok');
+    renderApps(); refresh();
   }
 
   function addPackages(list, replace) {
@@ -1564,7 +1681,8 @@
     const cards = $('#overviewCards');
     const activeApps = state.apps.items.filter((p) => p.enabled).length;
     const data = [
-      { on: state.apps.enabled && activeApps > 0, k: T('Anwendungen'), v: activeApps, d: T(state.apps.phase === 'setup' ? 'Phase 1' : 'Phase 2') },
+      { on: state.apps.enabled && activeApps > 0, k: T('Anwendungen'), v: activeApps,
+        d: T(state.apps.phase === 'setup' ? 'Phase 1' : 'Phase 2') + (Templates.appCacheActive(state) ? ' · ' + T('Offline-Cache') : '') },
       { on: state.office.enabled, k: T('Office (ODT)'), v: T(state.office.enabled ? 'aktiv' : 'aus'), d: state.office.enabled ? T(state.office.phase === 'setup' ? 'Phase 1' : 'Phase 2') : '–' },
       { on: state.tweaks.enabled && state.tweaks.selected.length > 0, k: T('Tweaks'), v: state.tweaks.selected.length, d: T(state.tweaks.phase === 'setup' ? 'Phase 1' : 'Phase 2') },
       { on: state.bloat.enabled && state.bloat.selected.length > 0, k: T('Bloatware'), v: state.bloat.selected.length, d: T('AppX-Pakete') },
@@ -1721,6 +1839,7 @@
       } else {
         hint = T('Empfohlen: Netzwerk und App Installer sind bei der ersten Anmeldung zuverlässig verfügbar.');
       }
+      if (wingetApps && systemContext && Templates.appCacheActive(state)) hint += ' ' + T('Pakete aus dem Offline-Cache installiert Install-Apps.ps1 dagegen direkt – das klappt auch als SYSTEM.');
       $('#appsPhaseHint').textContent = hint;
       $('#appsPhaseHint').style.color = (wingetApps && systemContext) ? 'var(--warn)' : '';
 
@@ -1975,7 +2094,7 @@
   /* ---------------- Projekt speichern / laden ---------------- */
 
   function projectJson() {
-    const clone = JSON.parse(JSON.stringify(state, (k, v) => (k === 'blob' || k === 'exe' ? undefined : v)));
+    const clone = JSON.parse(JSON.stringify(state, (k, v) => (k === 'blob' || k === 'exe' || k === 'cacheData' ? undefined : v)));
     clone.files.items.forEach((f) => { f.blobPresent = false; });
     clone.profiles.exePresent = false;
     delete clone.profiles.exeVersion;
@@ -2001,7 +2120,10 @@
       return dst;
     };
     const hadMode = obj && obj.options && obj.options.configSetMode;
+    /* Ein eingelesener Cache-Ordner gilt weiter - er passt zu jeder Paketliste. */
+    const keepCache = state.apps.cacheData;
     state = merge(base, obj);
+    state.apps.cacheData = keepCache || null;
     /* Projekte vor der Zielsystem-Auswahl: abgeschaltetes UseConfigurationSet hiess "alte Builds" */
     if (!hadMode) state.options.configSetMode = state.options.configSet === false ? 'old' : 'new';
     applyConfigSetMode();
@@ -3193,6 +3315,12 @@
       $$('[data-about-tab]').forEach((x) => x.classList.toggle('active', x === b));
       $$('[data-about-panel]').forEach((p) => { p.hidden = p.dataset.aboutPanel !== b.dataset.aboutTab; });
     }));
+
+    /* Offline-Cache */
+    $('#btnCacheScript').addEventListener('click', saveCacheScript);
+    $('#btnCacheFolder').addEventListener('click', () => $('#appsCacheInput').click());
+    $('#appsCacheInput').addEventListener('change', async (e) => { await loadCacheFolder(e.target.files); e.target.value = ''; });
+    $('#btnCacheClear').addEventListener('click', () => { state.apps.cacheData = null; renderApps(); refresh(); });
 
     /* Win-ProfileKit */
     $('#btnProfilesAdd').addEventListener('click', () => (hasPickers ? pickProfiles() : $('#profilesInput').click()));

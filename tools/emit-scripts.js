@@ -9,8 +9,10 @@
                  Paketmanager, Office mit lokaler Quelle, Treiber mit
                  Modellfilter, eigene Dateien und Befehle, .reg-Werte,
                  Win-ProfileKit-Profile (Phase 1 und 2)
-      phase1   - Anwendungen, Office und Komponenten in Phase 1, nur
-                 SetupComplete.cmd, RunOnce, Neustart am Ende
+      phase1   - Anwendungen (mit Offline-Cache), Office und Komponenten in
+                 Phase 1, nur SetupComplete.cmd, RunOnce, Neustart am Ende
+      cache    - nur Anwendungen mit Offline-Cache, ohne Netzwerk-Wartezeit
+                 (Funktionstest mit einem vorbereiteten Cache)
       standard - Voreinstellungen der Oberflaeche
       regtest  - nur die .reg-Werte aus samples/Beispiel.reg (Funktionstest)
 
@@ -51,7 +53,8 @@ function base() {
       phase2Runner: 'task', finish: 'none', trigger: 'both', configSet: true, configSetMode: 'new' },
     unattend: { xml: null, name: '', info: null },
     apps: { enabled: true, phase: 'firstlogon', method: 'individual', retries: 2, packageTimeoutMin: 15,
-      waitNetwork: true, sourceUpdate: true, bootstrap: true, pinVersions: false, machineScope: false, items: [] },
+      waitNetwork: true, sourceUpdate: true, bootstrap: true, pinVersions: false, machineScope: false,
+      cache: false, cacheFolder: '', cacheData: null, items: [] },
     office: { enabled: false, phase: 'firstlogon', setupSource: 'bundled', source: 'online', localFolder: 'Quelle',
       odtUrl: 'https://officecdn.microsoft.com/pr/wsus/setup.exe', xml: OFFICE, checkInstalled: true },
     tweaks: { enabled: true, phase: 'setup', allUsers: true,
@@ -86,6 +89,8 @@ const profiles = {
   voll: (() => {
     const s = base();
     s.apps.items = pkgs.map((p) => Importers.mkPkg(p));
+    s.apps.items[0].args = '--scope machine --override "/S /D=C:\\Programme\\7-Zip" --locale de-DE';
+    s.apps.cache = true;
     s.office.enabled = true; s.office.source = 'local';
     s.tweaks.selected = Catalog.TWEAKS.map((t) => t.id);
     s.tweaks.regFiles = [regFile()];
@@ -117,10 +122,18 @@ const profiles = {
   phase1: (() => {
     const s = base();
     s.apps.items = pkgs.slice(0, 2).map((p) => Importers.mkPkg(p));
-    s.apps.phase = 'setup';
+    s.apps.phase = 'setup'; s.apps.cache = true;
     s.office.enabled = true; s.office.phase = 'setup';
     s.features.enabled = true; s.features.phase = 'setup'; s.features.selected = ['NetFx3', 'OpenSSH.Server~~~~0.0.1.0'];
     s.options.trigger = 'setupcomplete'; s.options.phase2Runner = 'runonce'; s.options.finish = 'reboot';
+    return s;
+  })(),
+  cache: (() => {
+    const s = base();
+    s.tweaks.enabled = false;
+    s.apps.cache = true; s.apps.waitNetwork = false; s.apps.sourceUpdate = false; s.apps.bootstrap = false;
+    s.apps.retries = 0;
+    s.apps.items = [Importers.mkPkg({ id: 'OemTest.App', name: 'Testpaket', manager: 'winget' })];
     return s;
   })(),
   regtest: (() => {

@@ -155,6 +155,20 @@
       </div>
 
       <div class="panel">
+        <label class="switch"><input type="checkbox" id="appsCache"><span></span><span data-i18n="apps-cache-schalter">Setup-Dateien vorab herunterladen (Offline-Cache)</span></label>
+        <div id="appsCacheBox" class="mt-s" hidden>
+          <p class="hint" data-i18n="apps-cache-intro">Der Browser darf die Installer nicht selbst laden – das übernimmt ein Skript auf einem Windows-Rechner mit winget 1.8 oder neuer. <b>Cache aktualisieren</b> speichert <code>Update-AppCache.ps1</code> mit der aktuellen Paketliste; ausgeführt lädt es neue und neuere Setup-Dateien in den Ordner <code>Cache</code> daneben, unveränderte bleiben liegen. Danach <b>Cache-Ordner einlesen</b>: Beim Export (ZIP, Ordner, ISO) landen die Dateien unter <code>Apps\Cache</code>, und Install-Apps.ps1 installiert sie ohne Download – auch ohne Netzwerk und in Phase 1. Was fehlt, installiert winget wie bisher online.</p>
+          <div class="row wrap">
+            <button class="btn" id="btnCacheScript" data-i18n="apps-cache-aktualisieren">Cache aktualisieren …</button>
+            <button class="btn primary" id="btnCacheFolder" data-i18n="apps-cache-einlesen">Cache-Ordner einlesen</button>
+            <input type="file" id="appsCacheInput" webkitdirectory multiple hidden>
+            <button class="btn small" id="btnCacheClear" data-i18n="apps-cache-verwerfen">Eingelesenen Cache verwerfen</button>
+          </div>
+          <p class="hint" id="appsCacheStatus"></p>
+        </div>
+      </div>
+
+      <div class="panel">
         <div class="toolbar">
           <input type="search" id="appsFilter" data-i18n-ph="filtern-name-id-manager" placeholder="Filtern (Name, ID, Manager)…">
           <span class="spacer"></span>

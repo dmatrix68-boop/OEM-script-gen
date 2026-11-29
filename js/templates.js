@@ -488,9 +488,11 @@ function Invoke-OemProcess {
         [string[]]$Arguments = @(),
         [int[]]$SuccessCodes = @(0),
         [int]$TimeoutSeconds = 3600,
-        [switch]$CaptureOutput
+        [switch]$CaptureOutput,
+        <# fertige Befehlszeile, unveraendert weitergereicht (stille Schalter aus Manifesten) #>
+        [string]$ArgumentLine
     )
-    $argLine = ConvertTo-OemArgLine -Arguments $Arguments
+    $argLine = if ($PSBoundParameters.ContainsKey('ArgumentLine')) { $ArgumentLine } else { ConvertTo-OemArgLine -Arguments $Arguments }
     Write-Log ('Starte: "{0}" {1}' -f $FilePath, $argLine) -Level Debug
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -905,10 +907,651 @@ if (-not (Get-Command Write-Log -ErrorAction SilentlyContinue)) {
 `);
   }
 
+  /* ---------- Offline-Cache fuer WinGet-Pakete ---------- */
+
+  /*  Zerlegt die Zusatzargumente eines Pakets; was "winget download" ebenfalls
+      versteht (Scope, Architektur, Sprache, Installertyp), geht ins Cache-Skript,
+      --override/--custom an die direkte Installation aus dem Cache. */
+  function wingetArgOptions(args) {
+    const tokens = [];
+    const re = /"((?:[^"\\]|\\.)*)"|(\S+)/g;
+    let m;
+    while ((m = re.exec(String(args || ''))) !== null) tokens.push(m[1] !== undefined ? m[1].replace(/\\"/g, '"') : m[2]);
+    const names = { '--scope': 'scope', '--architecture': 'architecture', '-a': 'architecture', '--locale': 'locale',
+      '--installer-type': 'installerType', '--override': 'override', '--custom': 'custom' };
+    const o = {};
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      const eq = t.indexOf('=');
+      const key = eq > 0 && /^--/.test(t) ? t.slice(0, eq) : t;
+      const name = names[key.toLowerCase()];
+      if (!name) continue;
+      if (eq > 0 && key !== t) o[name] = t.slice(eq + 1);
+      else if (i + 1 < tokens.length) o[name] = tokens[++i];
+    }
+    return o;
+  }
+
+  /* Cache nur bei Einzelbefehlen - winget import installiert alles selbst. */
+  function appCacheActive(st) {
+    return !!(st.apps.enabled && st.apps.cache && st.apps.method !== 'import');
+  }
+
+  /* WinGet-Pakete, die sich vorab laden lassen (Store-Pakete nicht: winget download braucht dafuer ein Entra-Konto). */
+  function cachePackages(st) {
+    return st.apps.items
+      .filter((p) => p.enabled && p.id && p.manager === 'winget' && !/^msstore$/i.test(p.source || ''))
+      .map((p) => {
+        const o = wingetArgOptions(p.args);
+        return {
+          id: p.id,
+          version: st.apps.pinVersions && p.version && /^[0-9]/.test(p.version) ? p.version : '',
+          scope: (o.scope || (st.apps.machineScope ? 'machine' : '')).toLowerCase(),
+          architecture: o.architecture || '', locale: o.locale || '', installerType: o.installerType || ''
+        };
+      });
+  }
+
+  /*  Pakete samt Abhaengigkeiten, die der eingelesene Cache-Ordner fuer dieses
+      Projekt liefert - nur offline installierbare. */
+  function cacheEntriesFor(st) {
+    const data = st.apps.cacheData;
+    if (!data || !data.entries) return [];
+    const out = [], seen = new Set();
+    const visit = (id, depth) => {
+      const key = String(id).toLowerCase();
+      if (seen.has(key) || depth > 5) return;
+      seen.add(key);
+      const e = data.entries[key];
+      if (!e || !e.installable) return;
+      out.push(e);
+      (e.deps || []).forEach((d) => visit(d, depth + 1));
+    };
+    cachePackages(st).forEach((p) => visit(p.id, 0));
+    return out;
+  }
+
+  const APP_CACHE_SCRIPT = `
+<#  Auf dem Vorbereitungsrechner ausfuehren (Windows 10/11 mit winget 1.8 oder neuer),
+    nicht auf dem Zielsystem:
+
+        powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1
+
+    Laedt die Setup-Dateien aller WinGet-Pakete des Projekts per "winget download"
+    in den Ordner Cache neben diesem Skript (oder nach -Path). Install-Apps.ps1
+    installiert sie auf dem Zielsystem ohne Download und faellt nur fuer fehlende
+    oder nicht offline installierbare Pakete auf winget online zurueck.
+
+    Erneut ausfuehren = Cache aktualisieren: Pakete, deren Version sich nicht
+    geaendert hat, werden nicht neu geladen; neuere Versionen ersetzen die alten,
+    Pakete, die nicht mehr im Projekt stehen, werden entfernt (-KeepOthers
+    verhindert das). -Force laedt alles neu. -ParseOnly <Manifest.yaml> zeigt nur,
+    wie ein von winget abgelegtes Manifest ausgewertet wird. #>
+param(
+    [string]$Path = '',
+    [switch]$Force,
+    [switch]$KeepOthers,
+    [string]$ParseOnly = ''
+)
+
+$ErrorActionPreference = 'Stop'
+$here = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
+if (-not $Path) { $Path = Join-Path $here 'Cache' }
+
+#__PACKAGES__
+
+<# ---------------- YAML ----------------
+    Die Manifeste, die "winget download" ablegt, schreibt yaml-cpp im Blockstil:
+    Schluessel/Wert-Paare, eingerueckte Unterobjekte, Listen mit "- ". Mehr als
+    das braucht es hier nicht - ein eigenes Modul (powershell-yaml) waere auf dem
+    Vorbereitungsrechner eine zusaetzliche Voraussetzung. #>
+function Get-YamlIndent([string]$Line) { return ($Line.Length - $Line.TrimStart(' ').Length) }
+
+function Test-YamlItem([string]$Text) { return ($Text -eq '-' -or $Text.StartsWith('- ')) }
+
+function Skip-YamlBlank {
+    while ($script:yi -lt $script:yl.Count) {
+        $t = $script:yl[$script:yi].Trim()
+        if ($t -eq '' -or $t.StartsWith('#') -or $t -eq '---') { $script:yi++ } else { break }
+    }
+    return ($script:yi -lt $script:yl.Count)
+}
+
+$script:YamlKey = '^("(?:[^"\\\\]|\\\\.)*"|''(?:[^'']|'''')*''|[^:#"''\\s][^:]*?)\\s*:(?:\\s+(.*))?$'
+
+function ConvertFrom-YamlScalar([string]$Text) {
+    $s = $Text.Trim()
+    if ($s.Length -ge 2 -and $s.StartsWith('"')) {
+        $m = [regex]::Match($s, '^"((?:[^"\\\\]|\\\\.)*)"')
+        if ($m.Success) {
+            return [regex]::Replace($m.Groups[1].Value, '\\\\(u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|.)', [Text.RegularExpressions.MatchEvaluator]{
+                param($e)
+                $c = $e.Groups[1].Value
+                switch -CaseSensitive ($c) {
+                    'n' { return [string][char]10 }
+                    't' { return [string][char]9 }
+                    'r' { return [string][char]13 }
+                    '0' { return '' }
+                    default {
+                        if ($c.Length -gt 1) { return [string][char][Convert]::ToInt32($c.Substring(1), 16) }
+                        return $c
+                    }
+                }
+            })
+        }
+    }
+    if ($s.Length -ge 2 -and $s.StartsWith("'")) {
+        $m = [regex]::Match($s, "^'((?:[^']|'')*)'")
+        if ($m.Success) { return $m.Groups[1].Value.Replace("''", "'") }
+    }
+    $s = ($s -replace '\\s+#.*$', '').Trim()
+    if ($s -eq '~' -or $s -eq 'null') { return $null }
+    if ($s -eq '[]') { return ,@() }
+    if ($s.StartsWith('[') -and $s.EndsWith(']')) {
+        $items = @($s.Substring(1, $s.Length - 2).Split(',') | ForEach-Object { ConvertFrom-YamlScalar $_ } | Where-Object { $null -ne $_ -and $_ -ne '' })
+        return ,$items
+    }
+    if ($s -eq '{}') { return [ordered]@{} }
+    return $s
+}
+
+function Read-YamlBlock([int]$Indent, [string]$Style) {
+    $parts = New-Object System.Collections.ArrayList
+    $bi = -1
+    while ($script:yi -lt $script:yl.Count) {
+        $line = $script:yl[$script:yi]
+        if ($line.Trim() -eq '') { [void]$parts.Add(''); $script:yi++; continue }
+        $li = Get-YamlIndent $line
+        if ($li -le $Indent) { break }
+        if ($bi -lt 0) { $bi = $li }
+        [void]$parts.Add($line.Substring([Math]::Min($bi, $li)))
+        $script:yi++
+    }
+    $sep = if ($Style -eq '>') { ' ' } else { [string][char]10 }
+    return (($parts.ToArray() -join $sep).TrimEnd())
+}
+
+function Read-YamlValue([string]$Value, [int]$Indent) {
+    $v = $Value.Trim()
+    if ($v -eq '' -or $v.StartsWith('#')) {
+        if (Skip-YamlBlank) {
+            $next = $script:yl[$script:yi]
+            $ni = Get-YamlIndent $next
+            if ($ni -gt $Indent) { return ,(Read-YamlNode $Indent) }
+            if ($ni -eq $Indent -and (Test-YamlItem $next.Trim())) { return ,(Read-YamlSeq $Indent) }
+        }
+        return $null
+    }
+    if ($v -match '^[|>][-+0-9]*(\\s+#.*)?$') { return (Read-YamlBlock $Indent $v.Substring(0, 1)) }
+    <# Zitierte Werte duerfen ueber mehrere Zeilen laufen #>
+    if ($v.StartsWith('"')) {
+        while ($v -notmatch '^"(?:[^"\\\\]|\\\\.)*"' -and $script:yi -lt $script:yl.Count) { $v += ' ' + $script:yl[$script:yi].Trim(); $script:yi++ }
+    } elseif ($v.StartsWith("'")) {
+        while ($v -notmatch "^'(?:[^']|'')*'(?!')" -and $script:yi -lt $script:yl.Count) { $v += ' ' + $script:yl[$script:yi].Trim(); $script:yi++ }
+    }
+    return ,(ConvertFrom-YamlScalar $v)
+}
+
+function Read-YamlMap([int]$Indent) {
+    $map = [ordered]@{}
+    while (Skip-YamlBlank) {
+        $line = $script:yl[$script:yi]
+        if ((Get-YamlIndent $line) -ne $Indent) { break }
+        $t = $line.Trim()
+        if (Test-YamlItem $t) { break }
+        $script:yi++
+        $m = [regex]::Match($t, $script:YamlKey)
+        if (-not $m.Success) { continue }
+        $key = ConvertFrom-YamlScalar $m.Groups[1].Value
+        $val = if ($m.Groups[2].Success) { $m.Groups[2].Value } else { '' }
+        $map[[string]$key] = Read-YamlValue $val $Indent
+    }
+    return $map
+}
+
+function Read-YamlSeq([int]$Indent) {
+    $list = New-Object System.Collections.ArrayList
+    while (Skip-YamlBlank) {
+        $line = $script:yl[$script:yi]
+        $t = $line.Trim()
+        if ((Get-YamlIndent $line) -ne $Indent -or -not (Test-YamlItem $t)) { break }
+        $rest = if ($t -eq '-') { '' } else { $t.Substring(1).TrimStart() }
+        if ($rest -eq '') {
+            $script:yi++
+            [void]$list.Add((Read-YamlNode $Indent))
+            continue
+        }
+        if ($rest -match $script:YamlKey) {
+            <# Objekt als Listeneintrag: die Zeile so umschreiben, als stuende der
+               erste Schluessel allein auf seiner Einrueckung. #>
+            $ind = $Indent + ($t.Length - $rest.Length)
+            $script:yl[$script:yi] = (' ' * $ind) + $rest
+            [void]$list.Add((Read-YamlMap $ind))
+            continue
+        }
+        $script:yi++
+        [void]$list.Add((Read-YamlValue $rest $Indent))
+    }
+    return ,$list.ToArray()
+}
+
+function Read-YamlNode([int]$Parent) {
+    if (-not (Skip-YamlBlank)) { return $null }
+    $line = $script:yl[$script:yi]
+    $ind = Get-YamlIndent $line
+    if ($ind -le $Parent) { return $null }
+    if (Test-YamlItem $line.Trim()) { return ,(Read-YamlSeq $ind) }
+    return (Read-YamlMap $ind)
+}
+
+function ConvertFrom-OemYaml([string[]]$Lines) {
+    $script:yl = @($Lines | ForEach-Object { ([string]$_).Replace([string][char]9, '    ').TrimEnd() })
+    $script:yi = 0
+    return (Read-YamlNode -1)
+}
+
+function Get-YamlField($Map, [string]$Name) {
+    if ($Map -is [System.Collections.IDictionary] -and $Map.Contains($Name)) { return $Map[$Name] }
+    return $null
+}
+
+<# ---------------- Manifest auswerten ---------------- #>
+
+<#  Stille Standardschalter, wie winget sie fuer den Installertyp verwendet
+    (Manifest-Schalter haben Vorrang). #>
+$script:DefaultSilent = @{
+    'msi'      = '/quiet /norestart'
+    'wix'      = '/quiet /norestart'
+    'burn'     = '/quiet /norestart'
+    'nullsoft' = '/S'
+    'inno'     = '/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+}
+
+function ConvertTo-Int32Code($Value) {
+    $n = [int64]0
+    if (-not [int64]::TryParse(([string]$Value).Trim(), [ref]$n)) { return $null }
+    if ($n -gt 2147483647) { $n -= 4294967296 }
+    return [int]$n
+}
+
+function Get-OemCacheInfo {
+    param([Parameter(Mandatory)][string]$Manifest)
+    $doc = ConvertFrom-OemYaml (Get-Content -LiteralPath $Manifest -Encoding UTF8)
+    $inst = $null
+    $list = @(Get-YamlField $doc 'Installers')
+    if ($list.Count -gt 0) { $inst = $list[0] }
+    if (-not ($inst -is [System.Collections.IDictionary])) { $inst = [ordered]@{} }
+
+    <# Felder koennen am Installer oder auf oberster Ebene stehen #>
+    $field = { param($n) $v = Get-YamlField $inst $n; if ($null -eq $v) { $v = Get-YamlField $doc $n }; return $v }
+
+    $type = ([string](& $field 'InstallerType')).ToLowerInvariant()
+    $nestedType = ([string](& $field 'NestedInstallerType')).ToLowerInvariant()
+    $nestedFile = ''
+    $nested = @(& $field 'NestedInstallerFiles')
+    if ($nested.Count -gt 0) { $nestedFile = [string](Get-YamlField $nested[0] 'RelativeFilePath') }
+    $switches = & $field 'InstallerSwitches'
+    $silent = [string](Get-YamlField $switches 'Silent')
+    if (-not $silent) { $silent = [string](Get-YamlField $switches 'SilentWithProgress') }
+    $custom = [string](Get-YamlField $switches 'Custom')
+    $codes = @(@(& $field 'InstallerSuccessCodes') | ForEach-Object { ConvertTo-Int32Code $_ } | Where-Object { $null -ne $_ })
+    $deps = @(@(Get-YamlField (& $field 'Dependencies') 'PackageDependencies') |
+        ForEach-Object { [string](Get-YamlField $_ 'PackageIdentifier') } | Where-Object { $_ })
+
+    $effective = if ($type -eq 'zip') { $nestedType } else { $type }
+    if (-not $silent -and $script:DefaultSilent.ContainsKey($effective)) { $silent = $script:DefaultSilent[$effective] }
+
+    $installable = $true
+    $reason = ''
+    if ($type -eq 'zip' -and (-not $nestedFile -or -not $nestedType)) {
+        $installable = $false; $reason = 'ZIP ohne Angabe des enthaltenen Installers'
+    } elseif (@('msi', 'wix', 'burn', 'nullsoft', 'inno', 'exe', 'msix', 'appx') -notcontains $effective) {
+        $installable = $false; $reason = ('Installertyp "{0}" laesst sich nicht direkt installieren' -f $effective)
+    } elseif ($effective -eq 'exe' -and -not $silent) {
+        $installable = $false; $reason = 'EXE-Installer ohne stillen Schalter im Manifest'
+    }
+
+    $file = ''
+    $dir = Split-Path -Parent $Manifest
+    $stem = [IO.Path]::GetFileNameWithoutExtension($Manifest)
+    $candidate = @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -ne '.yaml' -and $_.Name -ne 'oem-cache.json' -and $_.BaseName -eq $stem })
+    if ($candidate.Count -eq 0) {
+        $candidate = @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -ne '.yaml' -and $_.Name -ne 'oem-cache.json' })
+    }
+    $sha = ([string](& $field 'InstallerSha256')).ToUpperInvariant()
+    if ($candidate.Count -gt 0) {
+        $file = $candidate[0].Name
+        if ($sha) {
+            $actual = (Get-FileHash -LiteralPath $candidate[0].FullName -Algorithm SHA256).Hash
+            if ($actual -ne $sha) { $installable = $false; $reason = 'Pruefsumme der Setup-Datei weicht vom Manifest ab' }
+        }
+    } else {
+        $installable = $false; $reason = 'Setup-Datei fehlt'
+    }
+
+    return [ordered]@{
+        Id            = [string](Get-YamlField $doc 'PackageIdentifier')
+        Version       = [string](Get-YamlField $doc 'PackageVersion')
+        Name          = [string](Get-YamlField $doc 'PackageName')
+        File          = $file
+        Manifest      = Split-Path -Leaf $Manifest
+        Type          = $type
+        EffectiveType = $effective
+        NestedFile    = $nestedFile
+        Silent        = $silent
+        Custom        = $custom
+        SuccessCodes  = $codes
+        Scope         = ([string](& $field 'Scope')).ToLowerInvariant()
+        Architecture  = ([string](& $field 'Architecture')).ToLowerInvariant()
+        ProductCode   = [string](& $field 'ProductCode')
+        Sha256        = $sha
+        Dependencies  = $deps
+        Installable   = $installable
+        Reason        = $reason
+    }
+}
+
+function Save-OemJson($Object, [string]$File) {
+    $json = $Object | ConvertTo-Json -Depth 6
+    [IO.File]::WriteAllText($File, $json, (New-Object System.Text.UTF8Encoding $false))
+}
+
+if ($ParseOnly) {
+    Get-OemCacheInfo -Manifest (Resolve-Path -LiteralPath $ParseOnly).Path | ConvertTo-Json -Depth 6
+    return
+}
+
+<# ---------------- winget ---------------- #>
+
+$winget = (Get-Command winget.exe -ErrorAction SilentlyContinue).Source
+if (-not $winget) {
+    Write-Host 'winget.exe wurde nicht gefunden. Bitte den App Installer aus dem Microsoft Store installieren bzw. aktualisieren.' -ForegroundColor Red
+    exit 1
+}
+$wv = (& $winget --version 2>$null | Out-String).Trim()
+$wm = [regex]::Match($wv, '(\\d+)\\.(\\d+)')
+if (-not $wm.Success -or ([int]$wm.Groups[1].Value -lt 1) -or ([int]$wm.Groups[1].Value -eq 1 -and [int]$wm.Groups[2].Value -lt 8)) {
+    Write-Host ('winget {0} kennt "winget download" noch nicht - mindestens 1.8 noetig (App Installer aktualisieren).' -f $wv) -ForegroundColor Red
+    exit 1
+}
+Write-Host ('winget {0}, Cache: {1}' -f $wv, $Path) -ForegroundColor Cyan
+
+function Invoke-Winget([string[]]$Arguments) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $text = & $winget @Arguments 2>&1 | Out-String
+        return [pscustomobject]@{ Code = $LASTEXITCODE; Output = $text }
+    } finally { $ErrorActionPreference = $old }
+}
+
+<#  Neueste Version laut Quelle. "Version:" heisst in der deutschen und der
+    englischen Ausgabe gleich; findet sich nichts, wird geladen und verglichen. #>
+function Get-OemLatestVersion([string]$Id) {
+    $r = Invoke-Winget @('show', '--id', $Id, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
+    if ($r.Code -ne 0) { return $null }
+    $m = [regex]::Match($r.Output, '(?m)^\\s*Version:\\s*(\\S+)')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+
+function Get-OemCached([string]$Id) {
+    $f = Join-Path (Join-Path $Path $Id) 'oem-cache.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try { return (Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+}
+
+function Get-OemRequestKey($Pkg) {
+    return (@($Pkg.Version, $Pkg.Scope, $Pkg.Architecture, $Pkg.Locale, $Pkg.InstallerType) -join '|').ToLowerInvariant()
+}
+
+New-Item -Path $Path -ItemType Directory -Force | Out-Null
+Get-ChildItem -LiteralPath $Path -Directory -Filter '.tmp-*' -ErrorAction SilentlyContinue |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
+$queue = New-Object System.Collections.ArrayList
+foreach ($p in $Packages) { [void]$queue.Add($p) }
+$seen = @{}
+$results = New-Object System.Collections.ArrayList
+$failed = 0
+
+for ($qi = 0; $qi -lt $queue.Count; $qi++) {
+    $pkg = $queue[$qi]
+    if ($seen.ContainsKey($pkg.Id.ToLowerInvariant())) { continue }
+    $seen[$pkg.Id.ToLowerInvariant()] = $true
+    $label = if ($pkg.Dependency) { $pkg.Id + ' (Abhaengigkeit)' } else { $pkg.Id }
+    Write-Host ''
+    Write-Host ('[{0}] {1}' -f ($qi + 1), $label) -ForegroundColor Cyan
+
+    $key = Get-OemRequestKey $pkg
+    $cached = Get-OemCached $pkg.Id
+    $target = Join-Path $Path $pkg.Id
+    $status = ''
+
+    if ($cached -and -not $Force -and $cached.RequestKey -eq $key -and (Test-Path -LiteralPath (Join-Path $target ([string]$cached.File)))) {
+        $want = if ($pkg.Version) { $pkg.Version } else { Get-OemLatestVersion $pkg.Id }
+        if ($want -and $want -eq $cached.Version) { $status = 'aktuell' }
+    }
+
+    if (-not $status) {
+        $tmp = Join-Path $Path ('.tmp-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $wargs = @('download', '--id', $pkg.Id, '--exact', '--source', 'winget', '--download-directory', $tmp,
+            '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity', '--skip-dependencies')
+        if ($pkg.Version) { $wargs += @('--version', $pkg.Version) }
+        if ($pkg.Scope) { $wargs += @('--scope', $pkg.Scope) }
+        if ($pkg.Architecture) { $wargs += @('--architecture', $pkg.Architecture) }
+        if ($pkg.Locale) { $wargs += @('--locale', $pkg.Locale) }
+        if ($pkg.InstallerType) { $wargs += @('--installer-type', $pkg.InstallerType) }
+        Write-Host '    lade ...' -ForegroundColor DarkGray
+        $r = Invoke-Winget $wargs
+        $yaml = @(Get-ChildItem -LiteralPath $tmp -Filter '*.yaml' -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+        if ($r.Code -ne 0 -or $yaml.Count -eq 0) {
+            $hint = ($r.Output -replace '\\s+', ' ').Trim()
+            if ($hint.Length -gt 300) { $hint = $hint.Substring($hint.Length - 300) }
+            Write-Host ('    FEHLER (Exitcode {0}): {1}' -f $r.Code, $hint) -ForegroundColor Red
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+            $status = if ($cached) { 'Fehler - alter Stand bleibt' } else { 'Fehler' }
+            $failed++
+        } else {
+            $info = Get-OemCacheInfo -Manifest $yaml[0].FullName
+            if (-not $info.Id) { $info.Id = $pkg.Id }
+            if (-not $info.Scope -and $pkg.Scope) { $info.Scope = $pkg.Scope }
+            $info.RequestKey = $key
+            $info.Updated = (Get-Date).ToString('s')
+            $info.Size = [int64](Get-ChildItem -LiteralPath $tmp -File | Measure-Object -Property Length -Sum).Sum
+            Save-OemJson $info (Join-Path $tmp 'oem-cache.json')
+            if ($cached -and $cached.Sha256 -and $cached.Sha256 -eq $info.Sha256 -and (Test-Path -LiteralPath $target)) {
+                Remove-Item -LiteralPath $tmp -Recurse -Force
+                Save-OemJson $info (Join-Path $target 'oem-cache.json')
+                $status = 'aktuell'
+            } else {
+                if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+                Rename-Item -LiteralPath $tmp -NewName $pkg.Id
+                $status = if ($cached) { 'aktualisiert (vorher ' + $cached.Version + ')' } else { 'neu' }
+            }
+            $cached = Get-OemCached $pkg.Id
+        }
+    }
+
+    if ($cached) {
+        foreach ($d in @($cached.Dependencies)) {
+            if ($d -and -not $seen.ContainsKey(([string]$d).ToLowerInvariant())) {
+                [void]$queue.Add([pscustomobject]@{ Id = [string]$d; Version = ''; Scope = ''; Architecture = ''; Locale = ''; InstallerType = ''; Dependency = $true })
+            }
+        }
+        if (-not $cached.Installable) {
+            Write-Host ('    nicht offline installierbar: {0} - Install-Apps.ps1 nimmt winget online' -f $cached.Reason) -ForegroundColor Yellow
+        }
+    }
+    $color = if ($status -like 'Fehler*') { 'Red' } elseif ($status -eq 'aktuell') { 'DarkGray' } else { 'Green' }
+    Write-Host ('    {0}{1}' -f $status, $(if ($cached) { ', Version ' + $cached.Version } else { '' })) -ForegroundColor $color
+    [void]$results.Add([pscustomobject]@{
+        Paket   = $pkg.Id
+        Version = if ($cached) { $cached.Version } else { '' }
+        Status  = $status
+        Offline = if ($cached -and $cached.Installable) { 'ja' } elseif ($cached) { 'nein' } else { '' }
+        MB      = if ($cached -and $cached.Size) { [math]::Round($cached.Size / 1MB, 1) } else { '' }
+    })
+}
+
+<# Aufraeumen: Pakete, die nicht mehr im Projekt stehen #>
+if (-not $KeepOthers) {
+    foreach ($d in @(Get-ChildItem -LiteralPath $Path -Directory -ErrorAction SilentlyContinue)) {
+        if ($seen.ContainsKey($d.Name.ToLowerInvariant())) { continue }
+        if (-not (Test-Path -LiteralPath (Join-Path $d.FullName 'oem-cache.json'))) { continue }
+        Remove-Item -LiteralPath $d.FullName -Recurse -Force
+        Write-Host ('Entfernt (nicht mehr im Projekt): ' + $d.Name) -ForegroundColor DarkYellow
+    }
+}
+
+Write-Host ''
+$results | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+$total = (Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+Write-Host ('Cache: {0:n1} MB in {1}' -f ($total / 1MB), $Path) -ForegroundColor Cyan
+Write-Host 'Im OEM Script Generator unter Anwendungen "Cache-Ordner einlesen" waehlen - oder den Ordner'
+Write-Host 'Cache nach <Installationsordner>\\Apps\\Cache auf das Installationsmedium kopieren.'
+if ($failed) { exit 1 }
+`;
+
+  function appCacheScript(st) {
+    const rows = cachePackages(st).map((p) => '    [pscustomobject]@{ Id = ' + psq(p.id) + '; Version = ' + psq(p.version) +
+      '; Scope = ' + psq(p.scope) + '; Architecture = ' + psq(p.architecture) + '; Locale = ' + psq(p.locale) +
+      '; InstallerType = ' + psq(p.installerType) + '; Dependency = $false }');
+    const list = rows.length ? '$Packages = @(\n' + rows.join('\n') + '\n)' : '$Packages = @()';
+    return banner('Laedt die Setup-Dateien der WinGet-Pakete fuer den Offline-Cache (Vorbereitungsrechner).', st.meta.name) +
+      toCRLF(APP_CACHE_SCRIPT.replace('#__PACKAGES__', () => list));
+  }
+
+  function appCacheReadme(en) {
+    return toCRLF((en ? [
+      'Offline cache for the WinGet packages',
+      '',
+      'Run Update-AppCache.ps1 (one folder up) on a Windows PC with winget 1.8 or newer:',
+      '    powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1',
+      'It downloads the setup files into this folder. Running it again updates the cache',
+      '(only newer versions are downloaded). Alternatively load the cache folder in the',
+      'OEM Script Generator (Applications - "Load cache folder") before exporting.',
+      '',
+      'Packages missing here are installed online by winget as before.'
+    ] : [
+      'Offline-Cache fuer die WinGet-Pakete',
+      '',
+      'Update-AppCache.ps1 (einen Ordner hoeher) auf einem Windows-Rechner mit winget 1.8',
+      'oder neuer ausfuehren:',
+      '    powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1',
+      'Es laedt die Setup-Dateien in diesen Ordner. Erneut ausfuehren aktualisiert den',
+      'Cache (geladen werden nur neuere Versionen). Alternativ den Cache-Ordner im',
+      'OEM Script Generator unter Anwendungen einlesen ("Cache-Ordner einlesen") und',
+      'dann exportieren.',
+      '',
+      'Pakete, die hier fehlen, installiert winget wie bisher online.'
+    ]).join('\n') + '\n');
+  }
+
+  const APP_CACHE_INSTALL = `
+<#  Offline-Cache: Update-AppCache.ps1 hat die Setup-Dateien auf dem
+    Vorbereitungsrechner per "winget download" unter Apps\\Cache\\<Paket-ID>
+    abgelegt, samt oem-cache.json (Installertyp, stille Schalter, Erfolgscodes,
+    Abhaengigkeiten). Solche Pakete werden direkt installiert - ohne Download
+    und ohne winget, also auch als SYSTEM und ohne Netzwerk. Fehlt ein Paket im
+    Cache oder scheitert die Installation, uebernimmt winget online. #>
+$CacheRoot = Join-Path $Global:OemRoot 'Apps\\Cache'
+$script:CacheDone = @{}
+
+function Get-OemAppCache {
+    param([string]$Id)
+    $f = Join-Path (Join-Path $CacheRoot $Id) 'oem-cache.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try {
+        $c = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        Write-Log ('Cache-Eintrag nicht lesbar: {0} - {1}' -f $f, $_.Exception.Message) -Level Warn
+        return $null
+    }
+    $c | Add-Member -NotePropertyName Dir -NotePropertyValue (Split-Path -Parent $f) -Force
+    return $c
+}
+
+function Install-OemCached {
+    param($Entry, [string]$Override = '', [string]$Custom = '', [int]$Depth = 0)
+
+    <# Abhaengigkeiten zuerst - aus dem Cache, sonst ueber winget #>
+    foreach ($dep in @($Entry.Dependencies)) {
+        if (-not $dep) { continue }
+        $depKey = ([string]$dep).ToLowerInvariant()
+        if ($script:CacheDone.ContainsKey($depKey)) { continue }
+        $script:CacheDone[$depKey] = $true
+        $d = Get-OemAppCache -Id $dep
+        if ($d -and $d.Installable -and $Depth -lt 5) {
+            Write-Log ('Abhaengigkeit aus dem Cache: {0} {1}' -f $dep, $d.Version)
+            if (-not (Install-OemCached -Entry $d -Depth ($Depth + 1))) { Write-Log ('Abhaengigkeit {0} nicht installiert.' -f $dep) -Level Warn }
+        } elseif ($winget -and $netOk) {
+            Write-Log ('Abhaengigkeit ueber winget: ' + $dep)
+            $null = & $winget install --id $dep --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1
+        } else {
+            Write-Log ('Abhaengigkeit {0} fehlt im Cache und ist ohne winget/Netzwerk nicht erreichbar.' -f $dep) -Level Warn
+        }
+    }
+
+    $file = Join-Path $Entry.Dir ([string]$Entry.File)
+    if (-not $Entry.File -or -not (Test-Path -LiteralPath $file)) {
+        Write-Log ('Setup-Datei fehlt im Cache: ' + $file) -Level Warn
+        return $false
+    }
+    $type = [string]$Entry.EffectiveType
+    $work = $null
+    try {
+        if ($Entry.Type -eq 'zip') {
+            $work = Join-Path $env:TEMP ('oem-cache-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+            Expand-Archive -LiteralPath $file -DestinationPath $work -Force
+            $file = Join-Path $work ([string]$Entry.NestedFile)
+            if (-not (Test-Path -LiteralPath $file)) {
+                Write-Log ('Im ZIP fehlt ' + $Entry.NestedFile) -Level Warn
+                return $false
+            }
+        }
+
+        if ($type -eq 'msix' -or $type -eq 'appx') {
+            try {
+                if (Test-OemAdmin) { Add-AppxProvisionedPackage -Online -PackagePath $file -SkipLicense -ErrorAction Stop | Out-Null }
+                else { Add-AppxPackage -Path $file -ErrorAction Stop }
+                return $true
+            } catch {
+                Write-Log ('{0}: {1}' -f $Entry.Id, $_.Exception.Message) -Level Warn
+                return $false
+            }
+        }
+
+        $switches = if ($Override) { $Override } else { (@([string]$Entry.Silent, [string]$Entry.Custom, $Custom) | Where-Object { $_ }) -join ' ' }
+        $codes = @(0, 3010, 1641) + @(@($Entry.SuccessCodes) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_ })
+        if ($type -eq 'msi' -or $type -eq 'wix') {
+            $exe = Join-Path $env:SystemRoot 'System32\\msiexec.exe'
+            $line = '/i "' + $file + '" ' + $switches
+            if ($Entry.Scope -eq 'machine' -and $line -notmatch 'ALLUSERS') { $line += ' ALLUSERS=1' }
+        } else {
+            $exe = $file
+            $line = $switches
+        }
+        $res = Invoke-OemProcess -FilePath $exe -ArgumentLine $line -SuccessCodes $codes -TimeoutSeconds $PackageTimeout -CaptureOutput
+        if ($res.TimedOut) { Write-Log ('{0} hat das Zeitlimit von {1} s ueberschritten.' -f $Entry.Id, $PackageTimeout) -Level Warn }
+        return [bool]$res.Success
+    } catch {
+        Write-Log ('{0}: {1}' -f $Entry.Id, $_.Exception.Message) -Level Warn
+        return $false
+    } finally {
+        if ($work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+`;
+
   function appsModule(st) {
     const opts = st.apps;
     const pkgs = opts.items.filter((p) => p.enabled && p.id);
     const managers = Array.from(new Set(pkgs.map((p) => p.manager)));
+    const useCache = appCacheActive(st);
+    const cacheIds = useCache ? cachePackages(st).map((p) => p.id) : [];
 
     let s = banner('Installiert die Anwendungen ueber die jeweiligen Paketmanager.', st.meta.name);
     s += bootstrapHeader('Install-Apps');
@@ -922,9 +1565,32 @@ if (-not (Get-Command Write-Log -ErrorAction SilentlyContinue)) {
 $SuccessCodes   = @(0, 3010, 1641, -1978335135, -1978335189)
 $MaxRetries     = ${opts.retries}
 $PackageTimeout = ${Math.max(60, (opts.packageTimeoutMin || 15) * 60)}   # Sekunden je Paket
+$netOk          = $true
 `);
 
-    if (opts.waitNetwork) s += toCRLF(`
+    if (useCache) {
+      s += toCRLF(APP_CACHE_INSTALL);
+      s += toCRLF(`
+$CacheIds   = @(${cacheIds.map(psq).join(', ')})
+$OnlineOnly = ${pkgs.length - cacheIds.length}   # Pakete, die nur online gehen (andere Paketmanager, Store)
+$cacheReady = @($CacheIds | Where-Object { $c = Get-OemAppCache -Id $_; $c -and $c.Installable }).Count
+$fromCache  = 0
+if ($cacheReady) { Write-Log ('Offline-Cache: {0} von {1} WinGet-Paketen vorhanden.' -f $cacheReady, $CacheIds.Count) }
+else { Write-Log ('Offline-Cache leer oder nicht mitgeliefert: ' + $CacheRoot) -Level Warn }
+`);
+      if (opts.waitNetwork) s += toCRLF(`
+<# Liegt alles im Cache, genuegt ein kurzer Blick aufs Netzwerk. #>
+$allCached = ($cacheReady -eq $CacheIds.Count -and $OnlineOnly -eq 0)
+$netOk = Wait-OemNetwork -TimeoutSeconds $(if ($allCached) { 30 } else { 600 })
+if (-not $netOk) {
+    if (-not $cacheReady) {
+        Write-Log 'Ohne Netzwerk koennen keine Pakete installiert werden.' -Level Error
+        return
+    }
+    Write-Log ('Kein Netzwerk - installiert werden nur die {0} Pakete aus dem Cache.' -f $cacheReady) -Level Warn
+}
+`);
+    } else if (opts.waitNetwork) s += toCRLF(`
 if (-not (Wait-OemNetwork -TimeoutSeconds 600)) {
     Write-Log 'Ohne Netzwerk koennen keine Pakete installiert werden.' -Level Error
     return
@@ -935,7 +1601,7 @@ if (-not (Wait-OemNetwork -TimeoutSeconds 600)) {
       s += toCRLF(`
 $winget = Resolve-Winget
 `);
-      if (opts.bootstrap) s += toCRLF(`if (-not $winget) { $winget = Install-WingetBootstrap }
+      if (opts.bootstrap) s += toCRLF(`if (-not $winget -and $netOk) { $winget = Install-WingetBootstrap }
 `);
       s += toCRLF(`if (-not $winget) {
     Write-Log 'winget.exe wurde nicht gefunden - WinGet-Pakete werden uebersprungen.' -Level Error
@@ -944,7 +1610,7 @@ $winget = Resolve-Winget
 }
 `);
       if (opts.sourceUpdate) s += toCRLF(`
-if ($winget) {
+if ($winget -and $netOk) {
     try { & $winget source update --disable-interactivity | Out-Null } catch { Write-Log 'winget source update fehlgeschlagen.' -Level Warn }
 }
 `);
@@ -982,8 +1648,13 @@ if ($winget -and (Test-Path -LiteralPath $importFile)) {
         const mgr = Catalog.MANAGERS[p.manager] || Catalog.MANAGERS.winget;
         const argStr = mgr.install(p, opts);
         const argArr = argStr.match(/"[^"]*"|\S+/g) || [];
+        let extra = '';
+        if (useCache && p.manager === 'winget') {
+          const o = wingetArgOptions(p.args);
+          extra = '; Override = ' + psq(o.override || '') + '; Custom = ' + psq(o.custom || '');
+        }
         return '    [pscustomobject]@{ Name = ' + psq(p.name || p.id) + '; Id = ' + psq(p.id) +
-          '; Manager = ' + psq(p.manager) + '; Arguments = @(' + argArr.map((a) => psq(a.replace(/^"|"$/g, ''))).join(', ') + ') }';
+          '; Manager = ' + psq(p.manager) + '; Arguments = @(' + argArr.map((a) => psq(a.replace(/^"|"$/g, ''))).join(', ') + ')' + extra + ' }';
       });
 
     if (rows.length) {
@@ -1009,7 +1680,27 @@ $index  = 0
 
 foreach ($pkg in $packages) {
     $index++
-    $exe = switch ($pkg.Manager) {
+${useCache ? `    if ($pkg.Manager -eq 'winget') {
+        $cache = Get-OemAppCache -Id $pkg.Id
+        if ($cache -and -not $cache.Installable) {
+            Write-Log ('{0}: im Cache, aber nicht offline installierbar ({1}).' -f $pkg.Name, $cache.Reason) -Level Warn
+        } elseif ($cache) {
+            Write-Log ('[{0}/{1}] {2} ({3}) aus dem Cache, Version {4}' -f $index, $packages.Count, $pkg.Name, $pkg.Id, $cache.Version) -Level Step
+            $script:CacheDone[$pkg.Id.ToLowerInvariant()] = $true
+            if (Install-OemCached -Entry $cache -Override $pkg.Override -Custom $pkg.Custom) {
+                Write-Log ('OK (Cache): ' + $pkg.Name)
+                $fromCache++
+                continue
+            }
+            Write-Log ('{0}: Installation aus dem Cache fehlgeschlagen - versuche winget online.' -f $pkg.Name) -Level Warn
+        }
+    }
+    if (-not $netOk) {
+        Write-Log ('{0}: kein Netzwerk und nicht im Cache - uebersprungen.' -f $pkg.Name) -Level Error
+        $failed += $pkg.Name
+        continue
+    }
+` : ''}    $exe = switch ($pkg.Manager) {
         'winget'     { $winget }
         'chocolatey' { 'choco.exe' }
         'scoop'      { 'scoop.cmd' }
@@ -1086,7 +1777,8 @@ foreach ($pkg in $packages) {
     }
 }
 
-if ($failed.Count -gt 0) {
+${useCache ? `if ($fromCache) { Write-Log ('Aus dem Offline-Cache installiert: {0} Pakete.' -f $fromCache) }
+` : ''}if ($failed.Count -gt 0) {
     Write-Log ('Nicht installiert: ' + ($failed -join ', ')) -Level Error
     $failed | Set-Content -LiteralPath (Join-Path $Global:OemLogDir 'apps-fehlgeschlagen.txt') -Encoding UTF8
     # Weiterreichen, sonst stuende in der Zusammenfassung trotzdem OK.
@@ -2872,6 +3564,16 @@ Write-Host ''
       if (st.apps.method === 'import') add(inst + '/Apps/packages.json', wingetImportJson(st));
       add(inst + '/Apps/Paketliste.csv', appsCsv(st));
       add(inst + '/Apps/' + (st.meta.name || 'Pakete').replace(/[^\w.-]+/g, '_') + '.ubundle', ubundleJson(st));
+      /*  Offline-Cache: das Skript zum Fuellen/Aktualisieren und - falls im
+          Browser eingelesen - die Setup-Dateien unter Apps\Cache\<Paket-ID>. */
+      if (appCacheActive(st) && cachePackages(st).length) {
+        add(inst + '/Apps/Update-AppCache.ps1', appCacheScript(st));
+        const entries = cacheEntriesFor(st);
+        entries.forEach((e) => e.files.forEach((f) => {
+          files.push({ path: inst + '/Apps/Cache/' + e.id + '/' + f.rel, data: f.blob, binary: true, pkg: inst + '/Apps/Cache/' + e.id });
+        }));
+        if (!entries.length) add(inst + '/Apps/Cache/' + (uiLang() === 'en' ? 'PUT-CACHE-HERE.txt' : 'HIER-CACHE-ABLEGEN.txt'), appCacheReadme(uiLang() === 'en'));
+      }
     }
 
     st.files.items.filter((f) => f.enabled).forEach((f) => {
@@ -2916,5 +3618,6 @@ Write-Host ''
     return files;
   }
 
-  global.Templates = { build, relFromRoot, moduleList, hasLateTweaks, collapseDriverFiles, driverFolder, regEntries, activeProfiles, profileFile };
+  global.Templates = { build, relFromRoot, moduleList, hasLateTweaks, collapseDriverFiles, driverFolder, regEntries, activeProfiles, profileFile,
+    appCacheScript, appCacheActive, cachePackages, cacheEntriesFor };
 })(window);

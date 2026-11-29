@@ -148,6 +148,23 @@ Cargo, .NET Tool und PowerShell Gallery. Chocolatey wird bei Bedarf automatisch 
   <dt><code>--scope machine</code> bevorzugen</dt><dd>Installiert für alle Benutzer, sofern das Paket es anbietet.</dd>
 </dl>
 
+<h3>Offline-Cache</h3>
+<p><b>Setup-Dateien vorab herunterladen</b> legt die Installer der WinGet-Pakete mit aufs Medium. Install-Apps.ps1
+installiert sie dann direkt, ohne Download und ohne winget – also auch ohne Netzwerk und als SYSTEM in Phase 1.</p>
+<ol>
+  <li><b>Cache aktualisieren …</b> speichert <code>Update-AppCache.ps1</code> mit der aktuellen Paketliste.</li>
+  <li>Auf einem Windows-Rechner mit winget 1.8 oder neuer ausführen:
+  <code>powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1</code>. Es lädt per <code>winget download</code>
+  in den Ordner <code>Cache</code> daneben, samt Abhängigkeiten aus den Manifesten.</li>
+  <li><b>Cache-Ordner einlesen</b> und den Ordner <code>Cache</code> wählen. Die Tabelle zeigt je Paket die Version im
+  Cache; beim Export landen die Dateien unter <code>Apps\\Cache</code>.</li>
+</ol>
+<p><b>Aktualisieren:</b> Skript erneut speichern und ausführen – es lädt nur fehlende und neuere Versionen und entfernt
+Pakete, die nicht mehr in der Liste stehen. Danach den Ordner neu einlesen.</p>
+<p>Fehlt ein Paket im Cache, lässt es sich nicht offline installieren (z.&nbsp;B. <code>portable</code>, Store) oder
+scheitert die Installation, übernimmt winget wie bisher online. Der Cache wirkt nur mit <b>Einzelbefehle je Paket</b>.
+Der Browser kann die Installer nicht selbst laden – die Hersteller-Server erlauben das Webseiten nicht.</p>
+
 <h3>Die Paketliste</h3>
 <ul>
   <li>Häkchen links: Paket wird installiert bzw. übersprungen. <b>Alle</b>/<b>Keine</b> setzen alle Häkchen.</li>
@@ -819,6 +836,24 @@ cleared first, otherwise new packages are appended. <i>Paste bundle content</i> 
   <dt>Enforce exact versions</dt><dd>Installs the version listed in the bundle instead of the latest one.</dd>
   <dt>Prefer <code>--scope machine</code></dt><dd>Installs for all users where the package offers it.</dd>
 </dl>
+
+<h3>Offline cache</h3>
+<p><b>Download setup files in advance</b> puts the installers of the WinGet packages on the medium. Install-Apps.ps1
+then installs them directly, without downloading and without winget – so also without a network and as SYSTEM in
+phase 1.</p>
+<ol>
+  <li><b>Update cache …</b> saves <code>Update-AppCache.ps1</code> with the current package list.</li>
+  <li>Run it on a Windows PC with winget 1.8 or newer:
+  <code>powershell -ExecutionPolicy Bypass -File Update-AppCache.ps1</code>. It downloads via <code>winget download</code>
+  into the folder <code>Cache</code> next to it, including dependencies from the manifests.</li>
+  <li><b>Load cache folder</b> and select the folder <code>Cache</code>. The table shows the cached version of each
+  package; on export the files go to <code>Apps\\Cache</code>.</li>
+</ol>
+<p><b>Updating:</b> save the script again and run it – it only downloads missing and newer versions and removes packages
+that are no longer in the list. Then load the folder again.</p>
+<p>If a package is missing from the cache, cannot be installed offline (e.g. <code>portable</code>, Store) or the
+installation fails, winget takes over online as before. The cache only works with <b>one command per package</b>.
+The browser cannot download the installers itself – the vendors' servers do not allow that for web pages.</p>
 
 <h3>The package list</h3>
 <ul>

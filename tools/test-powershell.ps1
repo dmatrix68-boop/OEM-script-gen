@@ -8,10 +8,15 @@
        liest Windows PowerShell 5.1 Umlaute als ANSI).
     2. autounattend.xml ist wohlgeformtes XML.
     3. PSScriptAnalyzer, nur Schweregrad "Error" (wenn installiert).
+    3b. Update-AppCache.ps1 -ParseOnly: ein Manifest, wie "winget download" es
+        ablegt, wird richtig ausgewertet (stille Schalter, Erfolgscodes,
+        Abhaengigkeiten, ZIP mit eingebettetem Installer).
     4. -Functional: Set-Tweaks.ps1 aus dem Profil "regtest" wirklich ausfuehren
        und die Werte aus samples/Beispiel.reg zuruecklesen; dasselbe Modul aus
        "voll" ausfuehren (alle Tweaks, Default-Profil einbinden); Diagnose.ps1
-       laufen lassen. Nur auf einem Wegwerf-System (CI-Runner) verwenden -
+       laufen lassen; Install-Apps.ps1 aus "cache" mit einem vorbereiteten
+       Offline-Cache (cmd.exe als Installer, Abhaengigkeit als ZIP).
+       Nur auf einem Wegwerf-System (CI-Runner) verwenden -
        die Tweaks aendern das System.  #>
 param(
     [Parameter(Mandatory)][string]$Root,
@@ -61,6 +66,36 @@ if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
     Ok ('PSScriptAnalyzer: ' + $found.Count + ' Fehler')
 } else {
     Write-Host 'PSScriptAnalyzer nicht installiert - uebersprungen.' -ForegroundColor Yellow
+}
+
+# ---------- 3b. Offline-Cache: Manifest auswerten ----------
+$cacheScript = @(Get-ChildItem -LiteralPath $Root -Recurse -Filter 'Update-AppCache.ps1' -File | Select-Object -First 1)
+if ($cacheScript.Count -eq 0) { Fail 'Update-AppCache.ps1 nicht gefunden' }
+else {
+    $tmpM = Join-Path ([IO.Path]::GetTempPath()) ('oem-manifest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -Path $tmpM -ItemType Directory -Force | Out-Null
+    try {
+        $exeFile = Join-Path $tmpM 'Test_1.0_Machine_X64_nullsoft.exe'
+        [IO.File]::WriteAllText($exeFile, 'MZ')
+        $sha = (Get-FileHash -LiteralPath $exeFile -Algorithm SHA256).Hash
+        $yaml = @(
+            'PackageIdentifier: Test.Paket', 'PackageVersion: "1.0"', 'PackageName: Test', 'Description: |-', '  Zeile: eins', '  # kein Kommentar',
+            'Installers:', '  - Architecture: x64', '    InstallerType: nullsoft', ('    InstallerSha256: ' + $sha), '    Scope: machine',
+            '    InstallerSwitches:', '      Silent: /S /NCRC', "      Custom: '/D=C:\x y'", '    InstallerSuccessCodes:', '      - 2', '      - 3221225477',
+            '    Dependencies:', '      PackageDependencies:', '        - PackageIdentifier: Microsoft.VCRedist.2015+.x64', '          MinimumVersion: 14.0',
+            'ManifestVersion: 1.6.0', 'ManifestType: merged')
+        [IO.File]::WriteAllLines((Join-Path $tmpM 'Test_1.0_Machine_X64_nullsoft.yaml'), $yaml)
+        $json = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $cacheScript[0].FullName -ParseOnly (Join-Path $tmpM 'Test_1.0_Machine_X64_nullsoft.yaml') | Out-String
+        $info = $json | ConvertFrom-Json
+        $want = [ordered]@{ Id = 'Test.Paket'; Version = '1.0'; Type = 'nullsoft'; Silent = '/S /NCRC'; Custom = '/D=C:\x y'; Scope = 'machine'
+            File = 'Test_1.0_Machine_X64_nullsoft.exe'; Installable = $true; SuccessCodes = '2,-1073741819'; Dependencies = 'Microsoft.VCRedist.2015+.x64' }
+        foreach ($k in $want.Keys) {
+            $actual = if ($info.$k -is [array]) { $info.$k -join ',' } else { $info.$k }
+            if ($actual -ne $want[$k]) { Fail ('Manifest {0}: "{1}" statt "{2}"' -f $k, $actual, $want[$k]) }
+        }
+        Ok 'Update-AppCache.ps1 -ParseOnly wertet das Manifest aus'
+    } catch { Fail ('Update-AppCache.ps1 -ParseOnly: ' + $_.Exception.Message) }
+    finally { Remove-Item -LiteralPath $tmpM -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 # ---------- 4. Funktionstests ----------
@@ -184,6 +219,37 @@ if ($Functional) {
         $mode = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' -ErrorAction SilentlyContinue).SearchboxTaskbarMode
         if ($code -ne 0 -or $mode -ne 1) { Fail ('UserOnce.ps1: Exitcode ' + $code + ', SearchboxTaskbarMode = ' + $mode + ' statt 1') }
         else { Ok 'UserOnce.ps1 setzt SearchboxTaskbarMode = 1 (nur Symbol)' }
+    }
+
+    # 4e. Offline-Cache: Paket und Abhaengigkeit (ZIP) ohne winget installieren
+    $apps = Find-OemModule 'cache' 'Install-Apps.ps1'
+    if (-not $apps) { Fail 'cache: Install-Apps.ps1 nicht gefunden' }
+    else {
+        $cacheDir = Join-Path (Split-Path -Parent (Split-Path -Parent $apps)) 'Apps\Cache'
+        $mark = Join-Path ([IO.Path]::GetTempPath()) ('oem-cache-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -Path $mark -ItemType Directory -Force | Out-Null
+        $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        $appDir = Join-Path $cacheDir 'OemTest.App'
+        $depDir = Join-Path $cacheDir 'OemTest.Dep'
+        New-Item -Path $appDir, $depDir, (Join-Path $mark 'zip\sub') -ItemType Directory -Force | Out-Null
+        Copy-Item -LiteralPath $cmd -Destination (Join-Path $appDir 'setup.exe')
+        Copy-Item -LiteralPath $cmd -Destination (Join-Path $mark 'zip\sub\dep.exe')
+        Compress-Archive -Path (Join-Path $mark 'zip\*') -DestinationPath (Join-Path $depDir 'dep.zip')
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        [IO.File]::WriteAllText((Join-Path $appDir 'oem-cache.json'), ([ordered]@{
+            Id = 'OemTest.App'; Version = '1.0'; File = 'setup.exe'; Type = 'exe'; EffectiveType = 'exe'
+            Silent = ('/c echo app>"' + (Join-Path $mark 'app.txt') + '"'); Custom = ''; SuccessCodes = @(); Scope = 'machine'
+            Dependencies = @('OemTest.Dep'); Installable = $true; Reason = '' } | ConvertTo-Json), $utf8)
+        [IO.File]::WriteAllText((Join-Path $depDir 'oem-cache.json'), ([ordered]@{
+            Id = 'OemTest.Dep'; Version = '2.0'; File = 'dep.zip'; Type = 'zip'; EffectiveType = 'exe'; NestedFile = 'sub\dep.exe'
+            Silent = ('/c echo dep>"' + (Join-Path $mark 'dep.txt') + '"'); SuccessCodes = @(); Dependencies = @(); Installable = $true } | ConvertTo-Json), $utf8)
+        Remove-Item -LiteralPath (Join-Path $cacheDir 'HIER-CACHE-ABLEGEN.txt') -Force -ErrorAction SilentlyContinue
+        $code = Invoke-Isolated $apps @()
+        if ($code -ne 0) { Fail ('cache: Install-Apps.ps1 Exitcode ' + $code) }
+        elseif (-not (Test-Path -LiteralPath (Join-Path $mark 'app.txt'))) { Fail 'cache: Paket aus dem Cache wurde nicht ausgefuehrt' }
+        elseif (-not (Test-Path -LiteralPath (Join-Path $mark 'dep.txt'))) { Fail 'cache: Abhaengigkeit (ZIP) aus dem Cache wurde nicht ausgefuehrt' }
+        else { Ok 'cache: Paket und Abhaengigkeit aus dem Offline-Cache installiert' }
+        Remove-Item -LiteralPath $mark -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     # 4d. Diagnose.ps1 darf nicht abbrechen
