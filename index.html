@@ -229,6 +229,15 @@
           </label>
         </div>
         <div id="officeSourceBox" class="summary"></div>
+        <div id="officeSourceTools" hidden>
+          <div class="row wrap">
+            <button class="btn" id="btnOfficeSourceScript" data-i18n="office-quelle-aktualisieren">Office-Quelle aktualisieren …</button>
+            <button class="btn primary" id="btnOfficeSourceFolder" data-i18n="office-quelle-einlesen">Office-Quelle einlesen</button>
+            <input type="file" id="officeSourceInput" webkitdirectory multiple hidden>
+            <button class="btn small" id="btnOfficeSourceClear" data-i18n="office-quelle-verwerfen">Eingelesene Quelle verwerfen</button>
+          </div>
+          <p class="hint" id="officeSourceStatus"></p>
+        </div>
         <div class="row wrap">
           <label class="chk"><input type="checkbox" id="officeCheckInstalled" checked> <span data-i18n="ueberspringen-wenn-office-bereits-installiert">Überspringen, wenn Office bereits installiert ist</span></label>
         </div>

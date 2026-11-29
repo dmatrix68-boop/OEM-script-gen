@@ -618,6 +618,12 @@ function Invoke-OemProcess {
     return st.files.items.some((f) => f.enabled && f.blob && f.dest === 'office' && /^setup\.exe$/i.test(f.target));
   }
 
+  /* Im Browser eingelesene Office-Quelle (nur bei lokaler Quelle) */
+  function officeSourceData(st) {
+    const d = st.office.source === 'local' ? st.office.sourceData : null;
+    return d && d.files && d.files.length ? d : null;
+  }
+
   /* ---------- Win-ProfileKit-Profile ---------- */
 
   function activeProfiles(st) {
@@ -1991,17 +1997,20 @@ if ($res.Success) {
       '',
       'SO ERZEUGEN SIE DIE QUELLE',
       '--------------------------',
-      '1. setup.exe des Office Deployment Tools in den Ordner Office\\ legen.',
-      '   Download: https://www.microsoft.com/download/details.aspx?id=49117',
-      '2. In diesem Ordner (Office\\) eine administrative PowerShell oeffnen und',
-      '   das beiliegende Skript starten:',
+      'Entweder im OEM Script Generator unter Office "Office-Quelle aktualisieren"',
+      'waehlen, das Skript ausfuehren, den Ordner Office-Quelle einlesen und neu',
+      'exportieren - oder hier im Paket:',
+      '',
+      '1. Im Ordner Office\\ eine PowerShell oeffnen und das beiliegende Skript',
+      '   starten:',
       '',
       '       powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1',
       '',
-      '   Es laedt genau die Produkte und Sprachen, die in der Configuration.xml',
-      '   stehen - je nach Auswahl mehrere Gigabyte.',
-      '3. Diese Hinweisdatei anschliessend loeschen und den gefuellten Ordner',
-      '   ' + folder + '\\ mit auf das Installationsmedium kopieren.',
+      '   Es laedt das Office Deployment Tool (setup.exe) und genau die Produkte',
+      '   und Sprachen, die in der Configuration.xml stehen - je nach Auswahl',
+      '   mehrere Gigabyte - und entfernt diese Hinweisdatei.',
+      '2. Erneut ausgefuehrt aktualisiert es die Quelle und entfernt alte Versionen.',
+      '3. Den gefuellten Ordner ' + folder + '\\ mit auf das Installationsmedium kopieren.',
       '',
       'HINWEIS',
       '-------',
@@ -2012,67 +2021,159 @@ if ($res.Success) {
     ].join('\n'));
   }
 
-  function officeDownloadScript(st) {
-    const folder = (st.office.localFolder || 'Quelle').replace(/^[\\/]+|[\\/]+$/g, '');
-    return banner('Laedt die Office-Installationsdateien fuer die Offline-Installation.', st.meta.name) + toCRLF(`
-<#  Auf dem Vorbereitungsrechner ausfuehren, nicht auf dem Zielsystem.
-    Legt die Quelle neben dieses Skript und richtet sie so ein, wie es
-    Install-Office.ps1 auf dem Zielsystem erwartet. #>
+  /*  Download-Quelle.ps1: laedt Deployment Tool und Office-Quelle auf dem
+      Vorbereitungsrechner - im Paket nach Office\\<Ordner>, einzeln
+      gespeichert ("Office-Quelle aktualisieren") nach Office-Quelle neben dem
+      Skript. Erneut ausgefuehrt aktualisiert es die Quelle. */
+  const OFFICE_SOURCE_SCRIPT = `
+<#  Laedt die Office-Installationsdateien fuer die Offline-Installation - auf
+    dem Vorbereitungsrechner ausfuehren, nicht auf dem Zielsystem:
+
+        powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1
+
+    Zwei Arten des Aufrufs:
+    - im Paket (Install\\Office\\Download-Quelle.ps1): Configuration.xml liegt
+      daneben, die Quelle kommt nach Office\\<Ordner> - genau dorthin zeigt
+      SourcePath auf dem Zielsystem; setup.exe liegt in Office\\.
+    - einzeln gespeichert ("Office-Quelle aktualisieren" im Generator): alles
+      landet im Ordner Office-Quelle neben dem Skript, samt setup.exe. Diesen
+      Ordner danach im Generator einlesen.
+
+    Das Office Deployment Tool (setup.exe) wird jedes Mal frisch geladen.
+    Erneut ausfuehren = Quelle aktualisieren: das Deployment Tool laedt nur,
+    was fehlt; ist eine neuere Office-Version erschienen, wird die alte danach
+    entfernt (-KeepOld behaelt sie). -Path legt den Zielordner fest. #>
+param(
+    [string]$Path = '',
+    [switch]$KeepOld
+)
 
 $ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+$here = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 
-$here    = Split-Path -Parent $MyInvocation.MyCommand.Definition
-$setup   = Join-Path $here 'setup.exe'
-$config  = Join-Path $here 'Configuration.xml'
-$target  = Join-Path $here ${psq(folder)}
+#__SETTINGS__
 
-if (-not (Test-Path -LiteralPath $setup)) {
-    Write-Host 'setup.exe des Office Deployment Tools fehlt in diesem Ordner.' -ForegroundColor Red
-    Write-Host 'Download: https://www.microsoft.com/download/details.aspx?id=49117'
-    exit 1
-}
-if (-not (Test-Path -LiteralPath $config)) {
-    Write-Host 'Configuration.xml fehlt in diesem Ordner.' -ForegroundColor Red
-    exit 1
-}
+$packageConfig = Join-Path $here 'Configuration.xml'
+$inPackage = Test-Path -LiteralPath $packageConfig
+if (-not $Path) { $Path = if ($inPackage) { Join-Path $here $SourceFolder } else { Join-Path $here 'Office-Quelle' } }
+$setup = if ($inPackage) { Join-Path $here 'setup.exe' } else { Join-Path $Path 'setup.exe' }
+New-Item -Path $Path -ItemType Directory -Force | Out-Null
+$Path = (Resolve-Path -LiteralPath $Path).Path
 
-New-Item -Path $target -ItemType Directory -Force | Out-Null
-
-<#  Fuer den Download muss SourcePath auf den hiesigen Ordner zeigen, auf dem
-    Zielsystem dagegen auf dessen dortigen Pfad. Deshalb eine Arbeitskopie. #>
-[xml]$cfg = Get-Content -LiteralPath $config -Raw
-$add = $cfg.Configuration.Add
+[xml]$cfg = if ($inPackage) { Get-Content -LiteralPath $packageConfig -Raw -Encoding UTF8 } else { $EmbeddedConfig }
+$add = $cfg.SelectSingleNode('/Configuration/Add')
 if (-not $add) {
     Write-Host 'Die Configuration.xml enthaelt kein <Add>-Element.' -ForegroundColor Red
     exit 1
 }
-$add.SetAttribute('SourcePath', $target)
-$tempDir = $env:TEMP
-if (-not $tempDir) { $tempDir = $here }
-$work = Join-Path $tempDir ('odt-download-' + [guid]::NewGuid().ToString('N') + '.xml')
+$products = @($add.SelectNodes('Product') | ForEach-Object { $_.GetAttribute('ID') } | Where-Object { $_ })
+$languages = @($add.SelectNodes('Product/Language') | ForEach-Object { $_.GetAttribute('ID') } | Where-Object { $_ } | Sort-Object -Unique)
+Write-Host ('Produkte: {0}' -f ($products -join ', ')) -ForegroundColor Cyan
+Write-Host ('Sprachen: {0}, {1} Bit, Kanal {2}' -f ($languages -join ', '), $add.GetAttribute('OfficeClientEdition'), $add.GetAttribute('Channel')) -ForegroundColor Cyan
+if (@($languages | Where-Object { $_ -match '^Match' }).Count) {
+    Write-Host ('Hinweis: {0} - beim Herunterladen kennt das Deployment Tool die Sprache des Zielsystems nicht.' -f (($languages | Where-Object { $_ -match '^Match' }) -join ', ')) -ForegroundColor Yellow
+    Write-Host '         Fuer eine vollstaendige Offline-Quelle feste Sprachen (z. B. de-de) in die Configuration.xml schreiben.' -ForegroundColor Yellow
+}
+
+<# ---------- Office Deployment Tool ---------- #>
+Write-Host ''
+Write-Host 'Office Deployment Tool laden ...' -ForegroundColor Cyan
+$fresh = $setup + '.neu'
+try {
+    Invoke-WebRequest -Uri $OdtUrl -OutFile $fresh -UseBasicParsing -ErrorAction Stop
+    Move-Item -LiteralPath $fresh -Destination $setup -Force
+    Write-Host ('    ' + $setup) -ForegroundColor DarkGray
+} catch {
+    Remove-Item -LiteralPath $fresh -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $setup) {
+        Write-Host ('    Download fehlgeschlagen ({0}) - verwende die vorhandene setup.exe.' -f $_.Exception.Message) -ForegroundColor Yellow
+    } else {
+        Write-Host ('    Download fehlgeschlagen: {0}' -f $_.Exception.Message) -ForegroundColor Red
+        Write-Host ('    setup.exe von https://www.microsoft.com/download/details.aspx?id=49117 nach {0} legen und erneut starten.' -f $setup)
+        exit 1
+    }
+}
+
+<# ---------- Office herunterladen ---------- #>
+$data = Join-Path $Path 'Office\\Data'
+function Get-OfficeVersions {
+    if (-not (Test-Path -LiteralPath $data)) { return @() }
+    return @(Get-ChildItem -LiteralPath $data -Directory | Where-Object { $_.Name -match '^\\d+(\\.\\d+){3}$' } |
+        Sort-Object { [version]$_.Name } -Descending | ForEach-Object { $_.Name })
+}
+$before = @(Get-OfficeVersions)
+
+<#  Fuer den Download muss SourcePath auf den Zielordner hier zeigen, auf dem
+    Zielsystem dagegen auf dessen dortigen Pfad. Deshalb eine Arbeitskopie. #>
+$add.SetAttribute('SourcePath', $Path)
+$work = Join-Path ([IO.Path]::GetTempPath()) ('odt-download-' + [guid]::NewGuid().ToString('N') + '.xml')
 $cfg.Save($work)
 
-Write-Host ('Lade Office nach ' + $target + ' ...') -ForegroundColor Cyan
-Write-Host 'Das dauert je nach Auswahl und Leitung eine Weile.' -ForegroundColor DarkGray
-
-$proc = Start-Process -FilePath $setup -ArgumentList @('/download', $work) -Wait -PassThru -NoNewWindow
+Write-Host ''
+Write-Host ('Lade Office nach {0} ...' -f $Path) -ForegroundColor Cyan
+Write-Host 'Das dauert je nach Auswahl und Leitung eine Weile (mehrere GB beim ersten Mal).' -ForegroundColor DarkGray
+<#  ProcessStartInfo statt Start-Process -PassThru: dessen ExitCode bleibt
+    nach dem Warten mitunter leer. #>
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = $setup
+$psi.Arguments = '/download "' + $work + '"'
+$psi.UseShellExecute = $false
+$proc = [System.Diagnostics.Process]::Start($psi)
+$proc.WaitForExit()
+$code = $proc.ExitCode
 Remove-Item -LiteralPath $work -Force -ErrorAction SilentlyContinue
-
-if ($proc.ExitCode -ne 0) {
-    Write-Host ('Download fehlgeschlagen, Exitcode ' + $proc.ExitCode) -ForegroundColor Red
-    exit $proc.ExitCode
+if ($code -ne 0) {
+    Write-Host ('Download fehlgeschlagen, Exitcode {0}. Protokolle des Deployment Tools: %TEMP%' -f $code) -ForegroundColor Red
+    exit $code
 }
 
-$data = Join-Path $target 'Office\\Data'
-if (Test-Path -LiteralPath $data) {
-    $size = (Get-ChildItem -LiteralPath $target -Recurse -File -ErrorAction SilentlyContinue |
-        Measure-Object -Property Length -Sum).Sum / 1GB
-    Write-Host ('Fertig. Quelle belegt {0:n1} GB.' -f $size) -ForegroundColor Green
-    Write-Host 'Die Hinweisdatei im Quellordner kann jetzt geloescht werden.'
+$after = @(Get-OfficeVersions)
+if ($after.Count -eq 0) {
+    Write-Host 'Der Download meldete Erfolg, aber Office\\Data fehlt.' -ForegroundColor Red
+    exit 1
+}
+$newest = $after[0]
+if (-not $KeepOld) {
+    foreach ($old in @($after | Select-Object -Skip 1)) {
+        Remove-Item -LiteralPath (Join-Path $data $old) -Recurse -Force
+        Write-Host ('Alte Version entfernt: ' + $old) -ForegroundColor DarkYellow
+    }
+}
+$status = if ($before -contains $newest) { 'aktuell' } elseif ($before.Count) { 'aktualisiert (vorher ' + $before[0] + ')' } else { 'neu' }
+
+$size = [int64](Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+$info = [ordered]@{
+    Version   = $newest
+    Channel   = $add.GetAttribute('Channel')
+    Edition   = $add.GetAttribute('OfficeClientEdition')
+    Products  = $products
+    Languages = $languages
+    Updated   = (Get-Date).ToString('s')
+    Size      = $size
+}
+[IO.File]::WriteAllText((Join-Path $Path 'oem-office.json'), ($info | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding $false))
+
+$placeholder = Join-Path $Path 'HIER-OFFICE-QUELLE-ABLEGEN.txt'
+if (Test-Path -LiteralPath $placeholder) { Remove-Item -LiteralPath $placeholder -Force }
+
+Write-Host ''
+Write-Host ('Office {0}: {1} - Quelle belegt {2:n1} GB.' -f $newest, $status, ($size / 1GB)) -ForegroundColor Green
+if ($inPackage) {
+    Write-Host 'Die Quelle liegt an der richtigen Stelle im Paket.'
 } else {
-    Write-Host 'Der Download meldete Erfolg, aber Office\\Data fehlt.' -ForegroundColor Yellow
+    Write-Host ('Im OEM Script Generator unter Office "Office-Quelle einlesen" waehlen und den Ordner {0} angeben.' -f $Path)
 }
-`);
+`;
+
+  function officeDownloadScript(st) {
+    const folder = (st.office.localFolder || 'Quelle').replace(/^[\\/]+|[\\/]+$/g, '');
+    const xml = String(st.office.xml || '').trim().replace(/^'@/gm, " '@");
+    const settings = '$SourceFolder = ' + psq(folder) + '\n$OdtUrl = ' + psq(st.office.odtUrl || 'https://officecdn.microsoft.com/pr/wsus/setup.exe') +
+      "\n$EmbeddedConfig = @'\n" + xml + "\n'@";
+    return banner('Laedt die Office-Installationsdateien fuer die Offline-Installation (Vorbereitungsrechner).', st.meta.name) +
+      toCRLF(OFFICE_SOURCE_SCRIPT.replace('#__SETTINGS__', () => settings));
   }
 
   /* ---------- Modules/Set-Tweaks.ps1 ---------- */
@@ -3585,12 +3686,18 @@ Write-Host ''
         ? withSourcePath(st.office.xml.trim(), officeLocalPath(st))
         : st.office.xml.trim();
       add(inst + '/Office/Configuration.xml', toCRLF(officeXml + '\n'));
+      const srcData = useLocal ? officeSourceData(st) : null;
       if (useLocal) {
         const folder = (st.office.localFolder || 'Quelle').replace(/^[\\/]+|[\\/]+$/g, '');
-        add(inst + '/Office/' + folder + '/HIER-OFFICE-QUELLE-ABLEGEN.txt', officeSourceReadme(st));
+        const dir = inst + '/Office/' + folder;
+        /* Eingelesene Quelle (mehrere GB) als Datenstrom mitliefern, sonst Platzhalter */
+        if (srcData) srcData.files.forEach((f) => files.push({ path: dir + '/' + f.rel, data: f.blob, binary: true, pkg: dir }));
+        else add(dir + '/HIER-OFFICE-QUELLE-ABLEGEN.txt', officeSourceReadme(st));
         add(inst + '/Office/Download-Quelle.ps1', officeDownloadScript(st));
       }
-      if (st.office.setupSource === 'bundled' && !officeSetupBundled(st)) {
+      if (st.office.setupSource === 'bundled' && !officeSetupBundled(st) && srcData && srcData.setup) {
+        add(inst + '/Office/setup.exe', srcData.setup, true);
+      } else if (st.office.setupSource === 'bundled' && !officeSetupBundled(st)) {
         add(inst + '/Office/HIER-setup.exe-ABLEGEN.txt', toCRLF([
           'Das Office Deployment Tool (setup.exe) muss in diesem Ordner liegen.',
           '',
@@ -3660,5 +3767,5 @@ Write-Host ''
   }
 
   global.Templates = { build, relFromRoot, moduleList, hasLateTweaks, collapseDriverFiles, driverFolder, regEntries, activeProfiles, profileFile,
-    appCacheScript, appCacheActive, cachePackages, cacheEntriesFor };
+    appCacheScript, appCacheActive, cachePackages, cacheEntriesFor, officeDownloadScript };
 })(window);

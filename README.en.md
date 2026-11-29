@@ -213,23 +213,38 @@ writes `SourcePath` into the `Configuration.xml` and creates in the package:
 
 ```
 Office/
-├─ setup.exe                      (ODT, add it yourself)
+├─ setup.exe                      (ODT, loaded with the source or added by hand)
 ├─ Configuration.xml              SourcePath=C:\Install\Office\Quelle
 ├─ Download-Quelle.ps1            creates the source
 └─ Quelle/                        this is where Office\Data\… goes
 ```
 
-The source itself does **not** end up in the ZIP — pushing several gigabytes through
-the browser is not practical. Instead, after extracting, run this once on the
-staging machine:
+**Download in advance and add it to the package (recommended):**
+
+1. **Update Office source …** saves `Download-Quelle.ps1` with the current
+   Configuration.xml, preferably to a fixed folder on the staging machine.
+2. Run it there: `powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1`.
+   The script fetches a fresh Office Deployment Tool (`setup.exe`) from Microsoft
+   and downloads exactly the configured products and languages via
+   `setup.exe /download` into the folder `Office-Quelle` next to it. For checking
+   it writes `oem-office.json` alongside (version, channel, products, languages).
+3. **Load Office source** and select the folder `Office-Quelle`. On export
+   (ZIP, folder, ISO) the source goes to `Office\Quelle` and `setup.exe` to
+   `Office\`. If the loaded source no longer matches the Configuration.xml
+   (products, languages, bitness, channel), the page says so.
+
+**Updating:** save the script again and run it. The Deployment Tool only fetches
+what is missing; if a newer Office version is out, the script removes the old one
+(`-KeepOld` keeps it). Then load it again. `Language ID="MatchOS"` cannot be
+resolved while downloading – for a complete source enter fixed languages such as
+`de-de`.
+
+**Without loading:** `Download-Quelle.ps1` is in the package as well. Run it once
+after extracting; it fills `Office\Quelle` in place and puts `setup.exe` next to it:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File Office\Download-Quelle.ps1
 ```
-
-The script reads the `Configuration.xml`, downloads exactly the products and
-languages configured in it via `setup.exe /download` into the source folder and
-reports the resulting size at the end. The filled folder then goes onto the medium.
 
 The Deployment Tool's exit code is not the only verdict: after the installation
 `Install-Office.ps1` reads

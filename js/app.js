@@ -44,6 +44,8 @@
       office: {
         enabled: false, phase: 'firstlogon', setupSource: 'bundled',
         source: 'online', localFolder: 'Quelle',
+        /* eingelesene Office-Quelle (nur im Browser, nicht in der Projektdatei) */
+        sourceData: null,
         odtUrl: 'https://officecdn.microsoft.com/pr/wsus/setup.exe',
         xml: OFFICE_TEMPLATE, checkInstalled: true
       },
@@ -497,6 +499,93 @@
     }
     st.textContent = lines.join('\n');
     st.style.whiteSpace = 'pre-line';
+  }
+
+  /* ---------------- Office-Quelle (Vorabdownload) ---------------- */
+
+  /* Abweichungen der eingelesenen Quelle von der aktuellen Configuration.xml */
+  function officeSourceMismatch(info) {
+    let cfg;
+    try { cfg = Importers.parseOfficeConfig(state.office.xml || ''); } catch (e) { return []; }
+    const norm = (a) => Array.from(new Set((a || []).map((x) => String(x).toLowerCase()))).sort().join(',');
+    const out = [];
+    if (norm(info.Products) !== norm(cfg.products.map((p) => p.id))) out.push(T('Produkte'));
+    if (norm(info.Languages) !== norm(cfg.products.flatMap((p) => p.languages))) out.push(T('Sprachen'));
+    if (String(info.Edition || '') !== String(cfg.edition || '')) out.push(T('32/64 Bit'));
+    if (String(info.Channel || '').toLowerCase() !== String(cfg.channel || '').toLowerCase()) out.push(T('Kanal'));
+    return out;
+  }
+
+  function renderOfficeSource() {
+    const tools = $('#officeSourceTools');
+    if (!tools) return;
+    const on = state.office.enabled && state.office.source === 'local';
+    tools.hidden = !on;
+    const st = $('#officeSourceStatus');
+    st.style.color = '';
+    st.style.whiteSpace = 'pre-line';
+    if (!on) { st.textContent = ''; return; }
+    const d = state.office.sourceData;
+    if (!d) {
+      st.textContent = T('Noch keine Quelle eingelesen – bis dahin enthält das Paket nur Download-Quelle.ps1 und einen Platzhalter.');
+      return;
+    }
+    const lines = [];
+    const size = d.files.reduce((a, f) => a + f.blob.size, 0) + (d.setup ? d.setup.size : 0);
+    lines.push(d.info
+      ? F('Quelle „{0}“: Office {1}, {2} Bit, Kanal {3} – zusammen {4}.', d.folder, d.info.Version || '?', d.info.Edition || '?', d.info.Channel || '?', fmtSize(size))
+      : F('Quelle „{0}“: {1} (ohne oem-office.json – Version unbekannt).', d.folder, fmtSize(size)));
+    if (d.info && d.info.Updated) lines.push(F('Stand {0}', String(d.info.Updated).replace('T', ' ')));
+    lines.push(d.setup ? T('setup.exe (Deployment Tool) ist enthalten.') : T('Ohne setup.exe – das Deployment Tool selbst ablegen.'));
+    const mm = d.info ? officeSourceMismatch(d.info) : [];
+    if (mm.length) {
+      lines.push(F('Passt nicht zur Configuration.xml ({0}) – Office-Quelle aktualisieren und neu einlesen.', mm.join(', ')));
+      st.style.color = 'var(--warn)';
+    }
+    if (state.paths.zipRoot === 'both') lines.push(T('Ablage „beide Orte“: Die Quelle liegt doppelt im Paket.'));
+    st.textContent = lines.join('\n');
+  }
+
+  async function saveOfficeSourceScript() {
+    const text = '\uFEFF' + Templates.officeDownloadScript(state);
+    const handle = await pickSaveTarget('Download-Quelle.ps1', { id: 'oem-office-script', description: 'PowerShell', accept: { 'text/plain': ['.ps1'] } });
+    if (handle === false) return;
+    try {
+      if (handle) { const w = await handle.createWritable(); await w.write(text); await w.close(); }
+      else download(new Blob([text], { type: 'text/plain' }), 'Download-Quelle.ps1');
+    } catch (e) { toast(F('Speichern fehlgeschlagen: {0}', e.message), 'err'); return; }
+    alert(T('Download-Quelle.ps1 gespeichert.\n\nIn einer PowerShell in diesem Ordner ausführen:\n\n    powershell -ExecutionPolicy Bypass -File Download-Quelle.ps1\n\n' +
+      'Es lädt das Office Deployment Tool und Office mit den Produkten und Sprachen der Configuration.xml in den Ordner „Office-Quelle“ daneben. ' +
+      'Erneut ausgeführt holt es nur eine neuere Version und entfernt die alte. Danach hier „Office-Quelle einlesen“ wählen und den Ordner „Office-Quelle“ angeben.'));
+  }
+
+  /* Ordner per <input webkitdirectory> - das Ordner-Handle liesse .exe/.dll beim Auflisten weg. */
+  async function loadOfficeSource(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const relOf = (f) => { const r = f.webkitRelativePath || f.name; const i = r.indexOf('/'); return i < 0 ? r : r.slice(i + 1); };
+    const folder = (files[0].webkitRelativePath || files[0].name).split('/')[0];
+    /* Auch der uebergeordnete Ordner ist recht: dann sitzt Office\Data eine Ebene tiefer. */
+    const dataFile = files.find((f) => /(^|\/)Office\/Data\//i.test(relOf(f)));
+    if (!dataFile) {
+      toast(T('In diesem Ordner liegt keine Office-Quelle (Office\\Data fehlt) – erst Download-Quelle.ps1 ausführen.'), 'warn');
+      return;
+    }
+    const r0 = relOf(dataFile);
+    const prefix = r0.slice(0, r0.search(/(^|\/)Office\/Data\//i) + (/^Office\//i.test(r0) ? 0 : 1));
+    const own = files.filter((f) => relOf(f).startsWith(prefix)).map((f) => ({ rel: relOf(f).slice(prefix.length), blob: f }));
+    let info = null;
+    const json = own.find((f) => /^oem-office\.json$/i.test(f.rel));
+    if (json) { try { info = JSON.parse((await json.blob.text()).replace(/^\uFEFF/, '')); } catch (e) { info = null; } }
+    const setup = own.find((f) => /^setup\.exe$/i.test(f.rel));
+    state.office.sourceData = {
+      folder: prefix ? prefix.replace(/\/$/, '').split('/').pop() : folder,
+      info, setup: setup ? setup.blob : null,
+      /* setup.exe kommt nach Office\, die Quelle nach Office\<Ordner> */
+      files: own.filter((f) => /^Office\//i.test(f.rel) || /^oem-office\.json$/i.test(f.rel))
+    };
+    toast(F('Office-Quelle „{0}“ eingelesen{1}.', state.office.sourceData.folder, info && info.Version ? ' (Office ' + info.Version + ')' : ''), 'ok');
+    refresh();
   }
 
   /*  Cache aktualisieren: Update-AppCache.ps1 mit der aktuellen Paketliste
@@ -1851,19 +1940,22 @@
           sb.innerHTML = '<p class="hint">' + T('Der Generator trägt <code>SourcePath</code> automatisch in die Configuration.xml ein und legt den Ordner sowie das Hilfsskript an:') + '</p>' +
             '<pre class="tree">' + esc(
               '$OEM$\\$1\\' + rel + '\\Office\\\n' +
-              T('  ├─ setup.exe                   (ODT – selbst ablegen)') + '\n' +
+              T('  ├─ setup.exe                   (ODT – mit der Quelle eingelesen oder selbst ablegen)') + '\n' +
               '  ├─ Configuration.xml           SourcePath=' + state.paths.installRoot.replace(/\\+$/, '') + '\\Office\\' + folder + '\n' +
               T('  ├─ Download-Quelle.ps1         erzeugt die Quelle auf diesem Rechner') + '\n' +
               '  └─ ' + folder + T('\\                      hierhin kommt Office\\Data\\…')
             ) + '</pre>' +
-            '<p class="hint">' + T('Die Quelle selbst wird <b>nicht</b> ins ZIP gepackt – mehrere Gigabyte ' +
-            'durch den Browser zu schleusen ist nicht praktikabel. Nach dem Entpacken ' +
-            '<code>Download-Quelle.ps1</code> im Office-Ordner ausführen, dann steht die Offline-Installation ' +
-            'auch in Phase 1 zur Verfügung. Fehlt die Quelle, weicht das Modul auf den Online-Bezug aus.') + '</p>';
+            '<p class="hint">' + T('<b>Office-Quelle aktualisieren</b> speichert ein Skript, das auf einem Windows-Rechner das ' +
+            'Deployment Tool und genau die Produkte und Sprachen dieser Configuration.xml in den Ordner <code>Office-Quelle</code> ' +
+            'daneben lädt (mehrere GB); erneut ausgeführt holt es nur eine neuere Version und entfernt die alte. Danach ' +
+            '<b>Office-Quelle einlesen</b>: Beim Export (ZIP, Ordner, ISO) kommt die Quelle samt setup.exe ins Paket, und Office ' +
+            'installiert ohne Download – auch in Phase 1. Ohne eingelesene Quelle lässt sich <code>Download-Quelle.ps1</code> ' +
+            'nach dem Entpacken im Office-Ordner ausführen. Fehlt die Quelle, weicht das Modul auf den Online-Bezug aus.') + '</p>';
         } else {
           sb.innerHTML = '';
         }
       }
+      renderOfficeSource();
 
       const oh = $('#officePhaseHint');
       if (oh) {
@@ -2094,7 +2186,7 @@
   /* ---------------- Projekt speichern / laden ---------------- */
 
   function projectJson() {
-    const clone = JSON.parse(JSON.stringify(state, (k, v) => (k === 'blob' || k === 'exe' || k === 'cacheData' ? undefined : v)));
+    const clone = JSON.parse(JSON.stringify(state, (k, v) => (k === 'blob' || k === 'exe' || k === 'cacheData' || k === 'sourceData' ? undefined : v)));
     clone.files.items.forEach((f) => { f.blobPresent = false; });
     clone.profiles.exePresent = false;
     delete clone.profiles.exeVersion;
@@ -2122,8 +2214,10 @@
     const hadMode = obj && obj.options && obj.options.configSetMode;
     /* Ein eingelesener Cache-Ordner gilt weiter - er passt zu jeder Paketliste. */
     const keepCache = state.apps.cacheData;
+    const keepOffice = state.office.sourceData;
     state = merge(base, obj);
     state.apps.cacheData = keepCache || null;
+    state.office.sourceData = keepOffice || null;
     /* Projekte vor der Zielsystem-Auswahl: abgeschaltetes UseConfigurationSet hiess "alte Builds" */
     if (!hadMode) state.options.configSetMode = state.options.configSet === false ? 'old' : 'new';
     applyConfigSetMode();
@@ -3315,6 +3409,12 @@
       $$('[data-about-tab]').forEach((x) => x.classList.toggle('active', x === b));
       $$('[data-about-panel]').forEach((p) => { p.hidden = p.dataset.aboutPanel !== b.dataset.aboutTab; });
     }));
+
+    /* Office-Quelle */
+    $('#btnOfficeSourceScript').addEventListener('click', saveOfficeSourceScript);
+    $('#btnOfficeSourceFolder').addEventListener('click', () => $('#officeSourceInput').click());
+    $('#officeSourceInput').addEventListener('change', async (e) => { await loadOfficeSource(e.target.files); e.target.value = ''; });
+    $('#btnOfficeSourceClear').addEventListener('click', () => { state.office.sourceData = null; refresh(); });
 
     /* Offline-Cache */
     $('#btnCacheScript').addEventListener('click', saveCacheScript);

@@ -196,9 +196,14 @@ Tool</b> (ODT, <code>setup.exe</code>) und eine <code>Configuration.xml</code>.<
   legt dort einen Hinweis ab. <b>zur Laufzeit laden</b> – wird von der Download-URL geholt.</dd>
   <dt>Installationsquelle</dt>
   <dd><b>online</b> – Office kommt direkt von Microsoft. <b>lokal mitgeliefert</b> – der Generator trägt
-  <code>SourcePath</code> in die Configuration.xml ein und legt <code>Download-Quelle.ps1</code> bei. Dieses Skript
-  einmal auf dem Vorbereitungsrechner ausführen; es lädt genau die konfigurierten Produkte und Sprachen in den
-  Quellordner (mehrere Gigabyte). Ohne gefüllten Ordner weicht die Installation auf online aus.</dd>
+  <code>SourcePath</code> in die Configuration.xml ein. <b>Office-Quelle aktualisieren …</b> speichert
+  <code>Download-Quelle.ps1</code>; auf einem Windows-Rechner ausgeführt lädt es das Deployment Tool und genau die
+  konfigurierten Produkte und Sprachen in den Ordner <code>Office-Quelle</code> daneben (mehrere Gigabyte). Erneut
+  ausgeführt holt es nur eine neuere Version und entfernt die alte. <b>Office-Quelle einlesen</b> nimmt Quelle und
+  <code>setup.exe</code> in ZIP, Ordner-Export und ISO auf; passt die Quelle nicht mehr zur Configuration.xml, steht
+  das darunter. Ohne eingelesene Quelle liegt das Skript im Paket und lässt sich nach dem Entpacken im Office-Ordner
+  ausführen. Ohne gefüllten Ordner weicht die Installation auf online aus. Feste Sprachen (<code>de-de</code>) statt
+  <code>MatchOS</code> verwenden – sonst fehlt die Sprache in der Quelle.</dd>
   <dt>Überspringen, wenn Office bereits installiert ist</dt>
   <dd>Prüft vorab den Click-to-Run-Eintrag in der Registry.</dd>
 </dl>
@@ -886,9 +891,13 @@ Tool</b> (ODT, <code>setup.exe</code>) and a <code>Configuration.xml</code>.</p>
   <b>download at run time</b> – fetched from the download URL.</dd>
   <dt>Installation source</dt>
   <dd><b>online</b> – Office comes straight from Microsoft. <b>local</b> – the generator writes <code>SourcePath</code>
-  into the Configuration.xml and adds <code>Download-Quelle.ps1</code>. Run this script once on the staging machine; it
-  downloads exactly the configured products and languages into the source folder (several gigabytes). Without a filled
-  folder the installation falls back to online.</dd>
+  into the Configuration.xml. <b>Update Office source …</b> saves <code>Download-Quelle.ps1</code>; run on a Windows PC
+  it downloads the Deployment Tool and exactly the configured products and languages into the folder
+  <code>Office-Quelle</code> next to it (several gigabytes). Run again, it only fetches a newer version and removes the
+  old one. <b>Load Office source</b> adds source and <code>setup.exe</code> to ZIP, folder export and ISO; if the source
+  no longer matches the Configuration.xml, the page says so. Without a loaded source the script is in the package and
+  can be run in the Office folder after unpacking. Without a filled folder the installation falls back to online. Use
+  fixed languages (<code>de-de</code>) instead of <code>MatchOS</code> – otherwise the language is missing from the source.</dd>
   <dt>Skip if Office is already installed</dt>
   <dd>Checks the Click-to-Run registry entry first.</dd>
 </dl>
