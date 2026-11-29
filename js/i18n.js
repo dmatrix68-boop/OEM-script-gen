@@ -1065,6 +1065,7 @@
     'Die Datei ist nicht mehr lesbar – sie wurde seit dem Hinzufügen geändert, verschoben oder gelöscht (etwa weil sie im Zielordner eines früheren Exports lag). Bitte neu zuordnen: {0}': 'The file is no longer readable – it was changed, moved or deleted since it was added (for example because it was in the target folder of an earlier export). Please assign it again: {0}',
     /* Win-ProfileKit */
     'Bitte profilekit.exe wählen.': 'Please choose profilekit.exe.',
+    'Win-ProfileKit-Profil': 'Win-ProfileKit profile',
     'Profil {0}: {1} Module': 'Profile {0}: {1} modules',
     '{0} Pakete in die Anwendungen übernommen.': '{0} packages added to the applications.',
     'Alle Pakete der Profile sind schon in der Liste.': 'All packages of the profiles are already in the list.',

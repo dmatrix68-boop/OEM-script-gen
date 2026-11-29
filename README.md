@@ -343,7 +343,9 @@ Konten aus der Antwortdatei, die sich noch nie angemeldet haben, haben noch kein
 umgeschrieben, Zugangsdaten enthalten die Profile nicht – Lizenz-Keyfiles wie `rarreg.key` aber
 schon. Exitcode 2 von `profilekit.exe` (Teilerfolg) gilt als Warnung, alles andere außer 0 als
 Fehler. Ohne Datei entsteht eine Hinweisdatei an ihrer Stelle (z. B. nach dem Laden einer
-Projektdatei – Profile und `profilekit.exe` stehen nicht in der Projektdatei).
+Projektdatei – Profile und `profilekit.exe` stehen nicht in der Projektdatei). In Chrome/Edge
+merkt sich der Browser aber wie unter *Eigene Dateien* ihre Quellen und bindet sie beim Laden
+des Projekts direkt wieder ein (ggf. ein Klick auf **Quellen einbinden**).
 
 ### winget braucht einen Benutzerkontext
 

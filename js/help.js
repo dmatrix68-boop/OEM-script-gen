@@ -458,6 +458,9 @@ Referenz-VM. Die <a data-help="apps">Anwendungen</a> installieren die Programme,
   <li>Vor dem Überschreiben legt profilekit.exe im OEM-Lauf keine Sicherung an (<code>--no-backup</code>) – es ist ein
   frisches System.</li>
   <li>Die Ausgabe von profilekit.exe steht im Protokoll des Moduls; Exitcode 2 (Teilerfolg) gilt als Warnung.</li>
+  <li><b>Quellen merken (Chrome, Edge):</b> Wie unter <a data-help="files">Eigene Dateien</a> merkt sich der Browser,
+  woher profilekit.exe und die Profile stammen, und bindet sie beim Laden des Projekts direkt wieder ein – braucht Chrome
+  dafür erneut deine Freigabe, genügt ein Klick auf <b>Quellen einbinden</b>. Nur im selben Browser und Profil.</li>
 </ul>`
     },
 
@@ -1122,6 +1125,9 @@ Installers can be run with silent parameters.</p>
   treat the medium accordingly.</li>
   <li>In the OEM run profilekit.exe makes no backup before overwriting (<code>--no-backup</code>) – it is a fresh system.</li>
   <li>The output of profilekit.exe ends up in the module's log; exit code 2 (partial success) counts as a warning.</li>
+  <li><b>Remembered sources (Chrome, Edge):</b> as under <a data-help="files">Own files</a>, the browser remembers where
+  profilekit.exe and the profiles came from and attaches them again right away when the project is loaded – if Chrome
+  needs your permission again, one click on <b>Attach sources</b> is enough. Only in the same browser and profile.</li>
 </ul>`
     },
 
