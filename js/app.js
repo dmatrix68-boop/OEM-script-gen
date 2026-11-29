@@ -1048,7 +1048,9 @@
   function renderProfiles() {
     const exeInfo = $('#profilesExeInfo');
     exeInfo.textContent = state.profiles.exe
-      ? F('profilekit.exe ({0})', fmtSize(byteSize(state.profiles.exe)))
+      ? (state.profiles.exeVersion
+        ? F('profilekit.exe {0} ({1})', state.profiles.exeVersion, fmtSize(byteSize(state.profiles.exe)))
+        : F('profilekit.exe ({0})', fmtSize(byteSize(state.profiles.exe))))
       : T('profilekit.exe fehlt – wird als Hinweisdatei angelegt');
     exeInfo.style.color = state.profiles.exe ? '' : 'var(--warn)';
 
@@ -1928,6 +1930,7 @@
     const clone = JSON.parse(JSON.stringify(state, (k, v) => (k === 'blob' || k === 'exe' ? undefined : v)));
     clone.files.items.forEach((f) => { f.blobPresent = false; });
     clone.profiles.exePresent = false;
+    delete clone.profiles.exeVersion;
     clone.profiles.items.forEach((p) => { p.blobPresent = false; });
     /* Treiberdateien gehoeren nicht in die Projektdatei - auch nicht als Liste. */
     clone.drivers.items.forEach((d, i) => {
@@ -1968,6 +1971,7 @@
     }));
     state.profiles.exe = null;
     state.profiles.exePresent = false;
+    state.profiles.exeVersion = null;
     state.profiles.items = (state.profiles.items || []).map((p) => ({
       name: String(p.name || 'Profil'), user: String(p.user || ''), enabled: p.enabled !== false,
       profileName: String(p.profileName || ''), sourceUser: String(p.sourceUser || ''), sourceMachine: String(p.sourceMachine || ''),
@@ -3129,12 +3133,15 @@
       e.target.value = '';
       renderProfiles(); refresh();
     });
-    $('#profilesExeInput').addEventListener('change', (e) => {
+    $('#profilesExeInput').addEventListener('change', async (e) => {
       const f = e.target.files[0];
       e.target.value = '';
       if (!f) return;
       if (!/\.exe$/i.test(f.name)) { toast(T('Bitte profilekit.exe wählen.'), 'err'); return; }
       state.profiles.exe = f; state.profiles.exePresent = true;
+      /* Version anzeigen, damit sichtbar ist, welche profilekit.exe ins Paket geht */
+      try { state.profiles.exeVersion = Importers.readExeVersion(new Uint8Array(await f.slice(0, 8 * 1024 * 1024).arrayBuffer())); }
+      catch (err) { state.profiles.exeVersion = null; }
       renderProfiles(); refresh();
     });
 

@@ -428,8 +428,10 @@ Referenz-VM. Die <a data-help="apps">Anwendungen</a> installieren die Programme,
 <ol>
   <li>Auf dem Referenzsystem ein Profil erfassen, z.&nbsp;B. <code>profilekit collect --out D:\\Profile --zip</code> oder
   <code>profilekit capture … --zip</code> – es entsteht eine <code>.pkprofile</code>-Datei.</li>
-  <li>Hier <b>profilekit.exe wählen</b> (CI-Artefakt <code>profilekit-win-x64</code>, eine einzelne Datei ohne
-  .NET-Installation) und die Profile hinzufügen.</li>
+  <li>Hier <b>profilekit.exe wählen</b> – aus dem Paket <code>profilekit-cli-&lt;Version&gt;-win-x64.zip</code> unter
+  <a href="https://github.com/dmatrix68-boop/Win-ProfileKit/releases/latest" target="_blank" rel="noopener">Win-ProfileKit-Releases</a>
+  (eine einzelne Datei ohne .NET-Installation; die gewählte Version wird angezeigt) – und die Profile hinzufügen.
+  Für ein neues Release einfach die neue profilekit.exe wählen.</li>
   <li><b>winget-Pakete übernehmen</b> trägt die Programme der Profile in die Anwendungsliste ein – fehlende werden so vor
   dem Anwenden installiert.</li>
 </ol>
@@ -1092,8 +1094,10 @@ Installers can be run with silent parameters.</p>
 <ol>
   <li>Capture a profile on the reference system, e.g. <code>profilekit collect --out D:\\Profiles --zip</code> or
   <code>profilekit capture … --zip</code> – this creates a <code>.pkprofile</code> file.</li>
-  <li><b>Choose profilekit.exe</b> here (CI artifact <code>profilekit-win-x64</code>, a single file without a .NET
-  installation) and add the profiles.</li>
+  <li><b>Choose profilekit.exe</b> here – from the package <code>profilekit-cli-&lt;version&gt;-win-x64.zip</code> on
+  <a href="https://github.com/dmatrix68-boop/Win-ProfileKit/releases/latest" target="_blank" rel="noopener">Win-ProfileKit releases</a>
+  (a single file without a .NET installation; the chosen version is shown) – and add the profiles. For a new release,
+  simply choose the new profilekit.exe.</li>
   <li><b>Add winget packages</b> puts the programs of the profiles into the application list – missing ones are installed
   before the profiles are applied.</li>
 </ol>

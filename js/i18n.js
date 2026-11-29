@@ -449,6 +449,7 @@
     'profile-lead': 'Ship the program and Windows settings of a reference user: Win-ProfileKit profiles (<code>.pkprofile</code>) are '
       + 'applied to the users after the installations; the Windows settings can be written to the Default profile in phase 1 already.',
     'profile-exe-waehlen': 'Choose profilekit.exe',
+    'profile-exe-download': 'Download the latest profilekit.exe (profilekit-cli-…-win-x64.zip)',
     'profile-hinzufuegen': 'Add profiles',
     'profile-pakete-uebernehmen': 'Add winget packages to the applications',
     'profile-nur-zip': 'Profiles and profilekit.exe are only shipped in the ZIP, not stored in the project file.',
@@ -1034,6 +1035,7 @@
     '{0} Pakete in die Anwendungen übernommen.': '{0} packages added to the applications.',
     'Alle Pakete der Profile sind schon in der Liste.': 'All packages of the profiles are already in the list.',
     'profilekit.exe ({0})': 'profilekit.exe ({0})',
+    'profilekit.exe {0} ({1})': 'profilekit.exe {0} ({1})',
     'profilekit.exe fehlt – wird als Hinweisdatei angelegt': 'profilekit.exe missing – a note file is created instead',
     'Keine Profile hinzugefügt.': 'No profiles added.',
     '{0} Programme, {1} Windows': '{0} programs, {1} Windows',
