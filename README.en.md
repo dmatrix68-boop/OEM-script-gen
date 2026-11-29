@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo/oem-logo.svg" width="220" alt="OEM Script Generator logo"></p>
+
 # OEM Script Generator
 
 *[Deutsche Fassung](README.md) · English version*
