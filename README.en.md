@@ -29,6 +29,8 @@ determines whether the generated archive contains `LIESMICH.txt` or `README.txt`
 | **Settings** – trigger, phase 2, completion | **Preview** – every generated file before export |
 | ![Driver packages with target and model filter](docs/screenshots/en-drivers.png) | ![Help dialog for the current page](docs/screenshots/en-help.png) |
 | **Drivers** – packages for pnputil or Windows Setup, with a model filter | **Help** – a detailed description of every page, also via F1 |
+| ![Edge profile backups with source, target profile and 7-Zip](docs/screenshots/en-edge.png) | |
+| **Edge backup** – restore extension settings and tabs from `.zip`/`.7z` | |
 
 ## Download
 
