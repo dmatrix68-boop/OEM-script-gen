@@ -29,6 +29,8 @@ Sprache bestimmt auch, ob im erzeugten Archiv `LIESMICH.txt` oder `README.txt` l
 | **Einstellungen** – Auslöser, Phase 2, Abschluss | **Vorschau** – jede erzeugte Datei vor dem Export |
 | ![Treiberpakete mit Ziel und Modellfilter](docs/screenshots/de-drivers.png) | ![Hilfe-Dialog zur aktuellen Seite](docs/screenshots/de-help.png) |
 | **Treiber** – Pakete für pnputil oder Windows Setup, mit Modellfilter | **Hilfe** – ausführliche Beschreibung zu jeder Seite, auch per F1 |
+| ![Edge-Profil-Backups mit Quelle, Zielprofil und 7-Zip](docs/screenshots/de-edge.png) | |
+| **Edge-Backup** – Extension-Einstellungen und Tabs aus `.zip`/`.7z` zurückspielen | |
 
 ## Download
 
