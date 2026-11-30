@@ -733,9 +733,600 @@
     return null;
   }
 
+  /* ---------- Edge-Profil-Backups (edge-profile-backup) ---------- */
+
+  /*  Backup-EdgeProfile.ps1 aus github.com/dmatrix68-boop/edge-profile-backup
+      erzeugt EdgeBackup_<Computer>_<Profil>_<yyyy-MM-dd_HHmmss>.7z (mit 7-Zip)
+      bzw. .zip (Compress-Archive). Darin: backup-manifest.json und ein Ordner
+      mit dem Namen des Quellprofils. */
+  const EDGE_BACKUP_NAME = /^EdgeBackup_(.+?)_(.+)_(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})(\d{2})\.(7z|zip)$/i;
+
+  function isEdgeBackupName(filename) { return EDGE_BACKUP_NAME.test(String(filename || '')); }
+
+  function edgeBackupName(filename) {
+    const m = EDGE_BACKUP_NAME.exec(String(filename || ''));
+    if (!m) return null;
+    return { computer: m[1], profile: m[2], created: m[3] + ' ' + m[4] + ':' + m[5], format: m[7].toLowerCase() };
+  }
+
+  /*  Inhaltsverzeichnis eines ZIP aus einem Blob - gelesen werden nur das Ende
+      (Zentralverzeichnis) und die angefragten Eintraege, nicht das ganze Archiv.
+      Backups mit Extension-Paketen koennen einige hundert MB gross sein. */
+  async function zipIndex(blob) {
+    const size = blob.size;
+    const tailLen = Math.min(size, 65557);
+    const tail = new Uint8Array(await blob.slice(size - tailLen).arrayBuffer());
+    const tv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+    let eocd = -1;
+    for (let i = tail.length - 22; i >= 0; i--) {
+      if (tv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('kein ZIP-Archiv (Zentralverzeichnis fehlt)');
+    const count = tv.getUint16(eocd + 10, true);
+    const cdSize = tv.getUint32(eocd + 12, true);
+    const cdOff = tv.getUint32(eocd + 16, true);
+    if (count === 0xFFFF || cdOff === 0xFFFFFFFF) throw new Error('ZIP64-Archive werden nicht gelesen');
+    const cd = new Uint8Array(await blob.slice(cdOff, cdOff + cdSize).arrayBuffer());
+    const dv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength);
+    const entries = [];
+    let p = 0;
+    for (let n = 0; n < count && p + 46 <= cd.length; n++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('beschaedigtes Zentralverzeichnis');
+      const nameLen = dv.getUint16(p + 28, true);
+      entries.push({
+        name: new TextDecoder().decode(cd.subarray(p + 46, p + 46 + nameLen)).replace(/\\/g, '/'),
+        method: dv.getUint16(p + 10, true),
+        compSize: dv.getUint32(p + 20, true),
+        size: dv.getUint32(p + 24, true),
+        local: dv.getUint32(p + 42, true)
+      });
+      p += 46 + nameLen + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+    }
+    async function read(name) {
+      const e = entries.find((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (!e) return null;
+      const lh = new Uint8Array(await blob.slice(e.local, e.local + 30).arrayBuffer());
+      const lv = new DataView(lh.buffer, lh.byteOffset, lh.byteLength);
+      if (lh.length < 30 || lv.getUint32(0, true) !== 0x04034b50) throw new Error('beschaedigter Eintrag ' + e.name);
+      const start = e.local + 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
+      const data = new Uint8Array(await blob.slice(start, start + e.compSize).arrayBuffer());
+      if (e.method === 0) return data;
+      if (e.method !== 8) throw new Error('Kompressionsmethode ' + e.method + ' wird nicht unterstuetzt');
+      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    return { entries, read };
+  }
+
+  /* ---------- 7z lesen (Inhaltsverzeichnis und kleine Dateien) ---------- */
+
+  /*  Backup-EdgeProfile.ps1 packt mit 7-Zip, sobald es installiert ist
+      (-t7z -m0=lzma2 -mx=9). Ohne externe Bibliothek liest der Generator davon:
+      den Header (bei 7-Zip meist selbst LZMA-komprimiert) mit allen Dateinamen
+      und einzelne Dateien aus Ordnern mit LZMA, LZMA2 oder ohne Kompression.
+      Verschluesselte Archive und Filterketten (BCJ ...) werden nicht entpackt.
+      Entpackt wird nur bis zum Ende der gesuchten Datei, hoechstens 32 MB -
+      LZMA schafft im Browser einige MB je Sekunde. */
+
+  const SEVENZ_MAX_PACK = 64 * 1048576;
+  const SEVENZ_MAX_OUT = 32 * 1048576;
+
+  /* LZMA-Decoder nach LzmaSpec.cpp (Igor Pavlov, Public Domain). Die Ausgabe ist
+     zugleich das Woerterbuch; LZMA2 ruft decode() je Block auf. */
+  function LzmaDecoder(out) {
+    this.out = out;
+    this.pos = 0;
+  }
+  LzmaDecoder.prototype.setProps = function (lc, lp, pb) {
+    if (lc > 8 || lp > 4 || pb > 4) throw new Error('7z: ungueltige LZMA-Eigenschaften');
+    this.lc = lc; this.lp = lp; this.pb = pb;
+    this.literal = new Uint16Array(0x300 << (lc + lp));
+  };
+  LzmaDecoder.prototype.resetState = function () {
+    const fill = (a) => { a.fill(1024); return a; };
+    fill(this.literal);
+    this.isMatch = fill(new Uint16Array(192));
+    this.isRep = fill(new Uint16Array(12));
+    this.isRepG0 = fill(new Uint16Array(12));
+    this.isRepG1 = fill(new Uint16Array(12));
+    this.isRepG2 = fill(new Uint16Array(12));
+    this.isRep0Long = fill(new Uint16Array(192));
+    this.posSlot = fill(new Uint16Array(256));
+    this.posDec = fill(new Uint16Array(115));
+    this.align = fill(new Uint16Array(16));
+    const len = () => ({ choice: fill(new Uint16Array(2)), low: fill(new Uint16Array(128)), mid: fill(new Uint16Array(128)), high: fill(new Uint16Array(256)) });
+    this.lenDec = len();
+    this.repLenDec = len();
+    this.state = 0;
+    this.rep0 = this.rep1 = this.rep2 = this.rep3 = 0;
+  };
+  LzmaDecoder.prototype.initRange = function (buf, pos) {
+    this.buf = buf; this.bp = pos + 1;
+    this.range = 0xFFFFFFFF;
+    this.code = 0;
+    for (let i = 0; i < 4; i++) this.code = this.code * 256 + this.next();
+  };
+  LzmaDecoder.prototype.next = function () {
+    if (this.bp >= this.buf.length) throw new Error('7z: Daten zu kurz');
+    return this.buf[this.bp++];
+  };
+  LzmaDecoder.prototype.bit = function (p, i) {
+    const bound = (this.range >>> 11) * p[i];
+    let b;
+    if (this.code < bound) { this.range = bound; p[i] += (2048 - p[i]) >>> 5; b = 0; }
+    else { this.range -= bound; this.code -= bound; p[i] -= p[i] >>> 5; b = 1; }
+    if (this.range < 0x1000000) { this.range *= 256; this.code = this.code * 256 + this.next(); }
+    return b;
+  };
+  LzmaDecoder.prototype.direct = function (n) {
+    let r = 0;
+    for (let i = 0; i < n; i++) {
+      this.range = this.range >>> 1;
+      if (this.code >= this.range) { this.code -= this.range; r = r * 2 + 1; } else r = r * 2;
+      if (this.range < 0x1000000) { this.range *= 256; this.code = this.code * 256 + this.next(); }
+    }
+    return r;
+  };
+  LzmaDecoder.prototype.tree = function (p, base, bits) {
+    let m = 1;
+    for (let i = 0; i < bits; i++) m = (m << 1) + this.bit(p, base + m);
+    return m - (1 << bits);
+  };
+  LzmaDecoder.prototype.reverse = function (p, base, bits) {
+    let m = 1, sym = 0;
+    for (let i = 0; i < bits; i++) { const b = this.bit(p, base + m); m = (m << 1) + b; sym |= b << i; }
+    return sym;
+  };
+  LzmaDecoder.prototype.len = function (d, posState) {
+    if (!this.bit(d.choice, 0)) return this.tree(d.low, posState << 3, 3);
+    if (!this.bit(d.choice, 1)) return 8 + this.tree(d.mid, posState << 3, 3);
+    return 16 + this.tree(d.high, 0, 8);
+  };
+  /* Dekodiert, bis die Ausgabe 'end' erreicht oder die Endmarke kommt. */
+  LzmaDecoder.prototype.decode = function (end) {
+    const out = this.out;
+    const pbMask = (1 << this.pb) - 1, lpMask = (1 << this.lp) - 1;
+    while (this.pos < end) {
+      const posState = this.pos & pbMask;
+      let state = this.state;
+      if (!this.bit(this.isMatch, (state << 4) + posState)) {
+        const prev = this.pos > 0 ? out[this.pos - 1] : 0;
+        const base = 0x300 * (((this.pos & lpMask) << this.lc) + (prev >>> (8 - this.lc)));
+        let sym = 1;
+        if (state >= 7) {
+          if (this.rep0 >= this.pos) throw new Error('7z: ungueltige Distanz');
+          let matchByte = out[this.pos - this.rep0 - 1];
+          while (sym < 0x100) {
+            const mb = (matchByte >>> 7) & 1;
+            matchByte <<= 1;
+            const b = this.bit(this.literal, base + ((1 + mb) << 8) + sym);
+            sym = (sym << 1) | b;
+            if (mb !== b) break;
+          }
+        }
+        while (sym < 0x100) sym = (sym << 1) | this.bit(this.literal, base + sym);
+        out[this.pos++] = sym - 0x100;
+        this.state = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
+        continue;
+      }
+      let len;
+      if (this.bit(this.isRep, state)) {
+        if (this.pos === 0) throw new Error('7z: ungueltige Daten');
+        if (!this.bit(this.isRepG0, state)) {
+          if (!this.bit(this.isRep0Long, (state << 4) + posState)) {
+            this.state = state < 7 ? 9 : 11;
+            out[this.pos] = out[this.pos - this.rep0 - 1];
+            this.pos++;
+            continue;
+          }
+        } else {
+          let dist;
+          if (!this.bit(this.isRepG1, state)) dist = this.rep1;
+          else {
+            if (!this.bit(this.isRepG2, state)) dist = this.rep2;
+            else { dist = this.rep3; this.rep3 = this.rep2; }
+            this.rep2 = this.rep1;
+          }
+          this.rep1 = this.rep0; this.rep0 = dist;
+        }
+        len = this.len(this.repLenDec, posState);
+        this.state = state < 7 ? 8 : 11;
+      } else {
+        this.rep3 = this.rep2; this.rep2 = this.rep1; this.rep1 = this.rep0;
+        len = this.len(this.lenDec, posState);
+        this.state = state < 7 ? 7 : 10;
+        const lenState = len < 3 ? len : 3;
+        const slot = this.tree(this.posSlot, lenState << 6, 6);
+        let dist;
+        if (slot < 4) dist = slot;
+        else {
+          const bits = (slot >>> 1) - 1;
+          dist = (2 | (slot & 1)) * Math.pow(2, bits);
+          if (slot < 14) dist += this.reverse(this.posDec, dist - slot, bits);
+          else dist += this.direct(bits - 4) * 16 + this.reverse(this.align, 0, 4);
+          if (dist === 0xFFFFFFFF) return;   // Endmarke
+        }
+        this.rep0 = dist;
+      }
+      if (this.rep0 >= this.pos) throw new Error('7z: ungueltige Distanz');
+      len += 2;
+      const stop = Math.min(end, this.pos + len);
+      let src = this.pos - this.rep0 - 1;
+      while (this.pos < stop) out[this.pos++] = out[src++];
+    }
+  };
+
+  function lzmaProps(byte) {
+    if (byte >= 225) throw new Error('7z: ungueltige LZMA-Eigenschaften');
+    return { lc: byte % 9, lp: Math.floor(byte / 9) % 5, pb: Math.floor(byte / 45) };
+  }
+
+  function unpackLzma(packed, propsBytes, outSize) {
+    const out = new Uint8Array(outSize);
+    const d = new LzmaDecoder(out);
+    const pr = lzmaProps(propsBytes[0]);
+    d.setProps(pr.lc, pr.lp, pr.pb);
+    d.resetState();
+    d.initRange(packed, 0);
+    d.decode(outSize);
+    return out;
+  }
+
+  function unpackLzma2(packed, outSize) {
+    const out = new Uint8Array(outSize);
+    const d = new LzmaDecoder(out);
+    let p = 0, needProps = true;
+    while (d.pos < outSize) {
+      if (p >= packed.length) throw new Error('7z: Daten zu kurz');
+      const c = packed[p++];
+      if (c === 0) break;
+      if (c === 1 || c === 2) {
+        /* unkomprimierter Block */
+        const size = ((packed[p] << 8) | packed[p + 1]) + 1;
+        p += 2;
+        const n = Math.min(size, outSize - d.pos);
+        out.set(packed.subarray(p, p + n), d.pos);
+        d.pos += n; p += size;
+        continue;
+      }
+      if (c < 0x80) throw new Error('7z: ungueltiger LZMA2-Block');
+      const unpacked = (c & 0x1F) * 65536 + (packed[p] << 8) + packed[p + 1] + 1;
+      const packSize = (packed[p + 2] << 8) + packed[p + 3] + 1;
+      p += 4;
+      const mode = (c >>> 5) & 3;
+      if (mode >= 2) {
+        const pr = lzmaProps(packed[p++]);
+        d.setProps(pr.lc, pr.lp, pr.pb);
+        needProps = false;
+      }
+      if (needProps) throw new Error('7z: LZMA2 ohne Eigenschaften');
+      if (mode >= 1) d.resetState();
+      d.initRange(packed.subarray(0, p + packSize), p);
+      d.decode(Math.min(outSize, d.pos + unpacked));
+      p += packSize;
+    }
+    return out;
+  }
+
+  /* Leser fuer die Header-Strukturen von 7z (Zahlen mit variabler Laenge) */
+  function SevenZReader(bytes) { this.b = bytes; this.p = 0; }
+  SevenZReader.prototype.byte = function () {
+    if (this.p >= this.b.length) throw new Error('7z: Header zu kurz');
+    return this.b[this.p++];
+  };
+  SevenZReader.prototype.num = function () {
+    const first = this.byte();
+    let mask = 0x80, value = 0;
+    for (let i = 0; i < 8; i++) {
+      if ((first & mask) === 0) return value + (first & (mask - 1)) * Math.pow(2, 8 * i);
+      value += this.byte() * Math.pow(2, 8 * i);
+      mask >>>= 1;
+    }
+    return value;
+  };
+  SevenZReader.prototype.bits = function (n) {
+    const v = [];
+    let cur = 0, mask = 0;
+    for (let i = 0; i < n; i++) {
+      if (mask === 0) { cur = this.byte(); mask = 0x80; }
+      v.push((cur & mask) !== 0);
+      mask >>>= 1;
+    }
+    return v;
+  };
+  SevenZReader.prototype.defined = function (n) {
+    const all = this.byte();
+    return all ? new Array(n).fill(true) : this.bits(n);
+  };
+  SevenZReader.prototype.skipDigests = function (n) {
+    const def = this.defined(n);
+    this.p += 4 * def.filter(Boolean).length;
+  };
+
+  function readStreamsInfo(r) {
+    const si = { packPos: 0, packSizes: [], folders: [], subCounts: null, subSizes: null, folderCrc: null };
+    for (;;) {
+      const id = r.byte();
+      if (id === 0x00) break;
+      if (id === 0x06) {                       // PackInfo
+        si.packPos = r.num();
+        const n = r.num();
+        for (;;) {
+          const t = r.byte();
+          if (t === 0x00) break;
+          if (t === 0x09) for (let i = 0; i < n; i++) si.packSizes.push(r.num());
+          else if (t === 0x0A) r.skipDigests(n);
+          else throw new Error('7z: unbekannter PackInfo-Eintrag');
+        }
+      } else if (id === 0x07) {                // UnpackInfo
+        if (r.byte() !== 0x0B) throw new Error('7z: Ordnerliste erwartet');
+        const n = r.num();
+        if (r.byte() !== 0) throw new Error('7z: externe Ordnerliste nicht unterstuetzt');
+        for (let f = 0; f < n; f++) {
+          const folder = { coders: [], bindPairs: [], packed: [], unpackSizes: [] };
+          const nc = r.num();
+          let totalIn = 0, totalOut = 0;
+          for (let c = 0; c < nc; c++) {
+            const flag = r.byte();
+            const idBytes = r.b.subarray(r.p, r.p + (flag & 0x0F)); r.p += flag & 0x0F;
+            const coder = { id: Array.from(idBytes).map((x) => x.toString(16).padStart(2, '0')).join(''), inN: 1, outN: 1, props: null };
+            if (flag & 0x10) { coder.inN = r.num(); coder.outN = r.num(); }
+            if (flag & 0x20) { const n2 = r.num(); coder.props = r.b.subarray(r.p, r.p + n2); r.p += n2; }
+            totalIn += coder.inN; totalOut += coder.outN;
+            folder.coders.push(coder);
+          }
+          for (let i = 0; i < totalOut - 1; i++) folder.bindPairs.push([r.num(), r.num()]);
+          const np = totalIn - (totalOut - 1);
+          if (np === 1) {
+            for (let i = 0; i < totalIn; i++) if (!folder.bindPairs.some((bp) => bp[0] === i)) { folder.packed.push(i); break; }
+          } else for (let i = 0; i < np; i++) folder.packed.push(r.num());
+          folder.totalOut = totalOut;
+          si.folders.push(folder);
+        }
+        if (r.byte() !== 0x0C) throw new Error('7z: Groessen erwartet');
+        for (const folder of si.folders) for (let i = 0; i < folder.totalOut; i++) folder.unpackSizes.push(r.num());
+        for (;;) {
+          const t = r.byte();
+          if (t === 0x00) break;
+          if (t === 0x0A) {
+            si.folderCrc = r.defined(si.folders.length);
+            r.p += 4 * si.folderCrc.filter(Boolean).length;
+          } else throw new Error('7z: unbekannter UnpackInfo-Eintrag');
+        }
+      } else if (id === 0x08) {                // SubStreamsInfo
+        si.subCounts = si.folders.map(() => 1);
+        let t = r.byte();
+        if (t === 0x0D) { si.subCounts = si.folders.map(() => r.num()); t = r.byte(); }
+        si.subSizes = [];
+        si.folders.forEach((folder, i) => {
+          const n = si.subCounts[i];
+          if (!n) return;
+          const total = folderSize(folder);
+          let sum = 0;
+          for (let k = 0; k < n - 1; k++) {
+            const s = t === 0x09 ? r.num() : 0;
+            si.subSizes.push(s); sum += s;
+          }
+          si.subSizes.push(total - sum);
+        });
+        if (t === 0x09) t = r.byte();
+        while (t !== 0x00) {
+          if (t === 0x0A) {
+            /* Ordner mit genau einem Teilstrom und eigener CRC haben hier keine */
+            let unknown = 0;
+            si.folders.forEach((f, i) => {
+              if (!(si.subCounts[i] === 1 && si.folderCrc && si.folderCrc[i])) unknown += si.subCounts[i];
+            });
+            r.skipDigests(unknown);
+          } else throw new Error('7z: unbekannter SubStreams-Eintrag');
+          t = r.byte();
+        }
+      } else throw new Error('7z: unbekannter StreamsInfo-Eintrag ' + id);
+    }
+    return si;
+  }
+
+  /* Groesse der Ordnerausgabe: der Ausgang, der in kein anderes Glied fuehrt */
+  function folderSize(folder) {
+    for (let i = folder.unpackSizes.length - 1; i >= 0; i--) {
+      if (!folder.bindPairs.some((bp) => bp[1] === i)) return folder.unpackSizes[i];
+    }
+    return folder.unpackSizes[folder.unpackSizes.length - 1] || 0;
+  }
+
+  /* Liest einen Ordner aus dem Archiv - nur Kopie, LZMA und LZMA2 ohne Filter */
+  async function unpackFolder(blob, si, fIndex, need) {
+    const folder = si.folders[fIndex];
+    if (folder.coders.some((c) => c.id === '06f10701')) throw new Error('7z: Archiv ist verschluesselt');
+    if (folder.coders.length !== 1) throw new Error('7z: Filterkette wird nicht entpackt');
+    let packIndex = 0;
+    for (let i = 0; i < fIndex; i++) packIndex += si.folders[i].packed.length;
+    let off = 32 + si.packPos;
+    for (let i = 0; i < packIndex; i++) off += si.packSizes[i];
+    const packSize = si.packSizes[packIndex];
+    const total = folderSize(folder);
+    const outSize = Math.min(total, need === undefined ? total : need);
+    if (outSize > SEVENZ_MAX_OUT) throw new Error('7z: zu gross zum Lesen im Browser');
+    const packed = new Uint8Array(await blob.slice(off, off + Math.min(packSize, SEVENZ_MAX_PACK)).arrayBuffer());
+    const c = folder.coders[0];
+    if (c.id === '00') return packed.subarray(0, outSize);
+    if (c.id === '030101') return unpackLzma(packed, c.props || [0x5D], outSize);
+    if (c.id === '21') return unpackLzma2(packed, outSize);
+    throw new Error('7z: Methode ' + c.id + ' wird nicht unterstuetzt');
+  }
+
+  async function sevenZipIndex(blob) {
+    const sig = new Uint8Array(await blob.slice(0, 32).arrayBuffer());
+    if (sig.length < 32 || sig[0] !== 0x37 || sig[1] !== 0x7A || sig[2] !== 0xBC || sig[3] !== 0xAF || sig[4] !== 0x27 || sig[5] !== 0x1C) {
+      throw new Error('keine 7-Zip-Datei');
+    }
+    const sv = new DataView(sig.buffer, sig.byteOffset, sig.byteLength);
+    const nextOff = sv.getUint32(12, true) + sv.getUint32(16, true) * 4294967296;
+    const nextSize = sv.getUint32(20, true) + sv.getUint32(24, true) * 4294967296;
+    if (nextSize === 0) return { files: [], read: async () => null };
+    if (nextSize > SEVENZ_MAX_PACK) throw new Error('7z: Header zu gross');
+    let hdr = new Uint8Array(await blob.slice(32 + nextOff, 32 + nextOff + nextSize).arrayBuffer());
+    let r = new SevenZReader(hdr);
+    let id = r.byte();
+    /* Kodierter Header: erst entpacken (meist LZMA) */
+    for (let guard = 0; id === 0x17 && guard < 4; guard++) {
+      const si = readStreamsInfo(r);
+      hdr = await unpackFolder(blob, si, 0);
+      r = new SevenZReader(hdr);
+      id = r.byte();
+    }
+    if (id !== 0x01) throw new Error('7z: Header nicht lesbar');
+
+    let main = { packPos: 0, packSizes: [], folders: [], subCounts: null, subSizes: null };
+    const files = [];
+    for (;;) {
+      const t = r.byte();
+      if (t === 0x00) break;
+      if (t === 0x02) {                        // ArchiveProperties
+        for (;;) { const pt = r.byte(); if (pt === 0) break; r.p += r.num(); }
+      } else if (t === 0x03) {
+        readStreamsInfo(r);                    // AdditionalStreams - ungenutzt
+      } else if (t === 0x04) {
+        main = readStreamsInfo(r);
+      } else if (t === 0x05) {                 // FilesInfo
+        const n = r.num();
+        for (let i = 0; i < n; i++) files.push({ name: '', emptyStream: false, emptyFile: false, dir: false });
+        let numEmpty = 0;
+        for (;;) {
+          const pt = r.byte();
+          if (pt === 0x00) break;
+          const size = r.num();
+          const end = r.p + size;
+          if (pt === 0x0E) {
+            r.bits(n).forEach((v, i) => { files[i].emptyStream = v; });
+            numEmpty = files.filter((f) => f.emptyStream).length;
+          } else if (pt === 0x0F) {
+            const v = r.bits(numEmpty);
+            let k = 0;
+            files.forEach((f) => { if (f.emptyStream) f.emptyFile = v[k++]; });
+          } else if (pt === 0x11) {
+            if (r.byte() !== 0) throw new Error('7z: externe Namen nicht unterstuetzt');
+            let s = '';
+            let i = 0;
+            while (r.p + 1 < end && i < n) {
+              const ch = r.b[r.p] | (r.b[r.p + 1] << 8);
+              r.p += 2;
+              if (ch === 0) { files[i++].name = s.replace(/\\/g, '/'); s = ''; } else s += String.fromCharCode(ch);
+            }
+          } else if (pt === 0x15) {
+            const def = r.defined(n);
+            if (r.byte() !== 0) throw new Error('7z: externe Attribute nicht unterstuetzt');
+            def.forEach((d, i) => {
+              if (!d) return;
+              const a = r.b[r.p] | (r.b[r.p + 1] << 8) | (r.b[r.p + 2] << 16) | (r.b[r.p + 3] << 24);
+              r.p += 4;
+              if (a & 0x10) files[i].dir = true;
+            });
+          }
+          r.p = end;
+        }
+      } else throw new Error('7z: unbekannter Header-Eintrag ' + t);
+    }
+
+    /* Dateien mit Inhalt der Reihe nach auf Ordner und Teilstroeme verteilen */
+    const counts = main.subCounts || main.folders.map(() => 1);
+    const sizes = main.subSizes || main.folders.map(folderSize);
+    let folderIdx = 0, inFolder = 0, sizeIdx = 0, offset = 0;
+    for (const f of files) {
+      if (f.emptyStream) { if (!f.emptyFile) f.dir = true; f.size = 0; continue; }
+      while (folderIdx < counts.length && inFolder >= counts[folderIdx]) { folderIdx++; inFolder = 0; offset = 0; }
+      f.folder = folderIdx; f.offset = offset; f.size = sizes[sizeIdx++] || 0;
+      offset += f.size; inFolder++;
+    }
+
+    async function read(name) {
+      const f = files.find((x) => !x.dir && x.name.toLowerCase() === name.toLowerCase());
+      if (!f) return null;
+      if (f.folder === undefined) return new Uint8Array(0);
+      const data = await unpackFolder(blob, main, f.folder, f.offset + f.size);
+      return data.slice(f.offset, f.offset + f.size);
+    }
+    return { files: files.map((f) => ({ name: f.name, dir: f.dir, size: f.size || 0 })), read };
+  }
+
+  /*  Eckdaten eines Edge-Backups fuer die Anzeige - aus dem Manifest und dem
+      Inhaltsverzeichnis, bei .zip wie bei .7z. Laesst sich ein .7z nicht lesen
+      (verschluesselt, zu gross bis zum Manifest), bleibt es beim Dateinamen.
+      Das Archiv selbst kommt unveraendert auf das Medium. */
+  async function parseEdgeBackup(blob, filename) {
+    const name = String(filename || blob.name || '');
+    const format = /\.7z$/i.test(name) ? '7z' : /\.zip$/i.test(name) ? 'zip' : null;
+    if (!format) throw new Error('kein .zip- oder .7z-Archiv');
+    const head = new Uint8Array(await blob.slice(0, 6).arrayBuffer());
+    const is7z = head.length === 6 && head[0] === 0x37 && head[1] === 0x7A && head[2] === 0xBC &&
+      head[3] === 0xAF && head[4] === 0x27 && head[5] === 0x1C;
+    const isZip = head.length >= 4 && head[0] === 0x50 && head[1] === 0x4B;
+    if (format === '7z' && !is7z) throw new Error('keine 7-Zip-Datei');
+    if (format === 'zip' && !isZip) throw new Error('kein ZIP-Archiv');
+
+    const fromName = edgeBackupName(name) || {};
+    const info = {
+      format, computer: fromName.computer || '', user: '', profile: fromName.profile || '',
+      edgeVersion: '', created: fromName.created || '', itemCount: 0, extensions: false, manifest: false, readable: true
+    };
+
+    /* Einheitliche Sicht auf beide Formate: Eintraege und eine Lesefunktion */
+    let entries, read;
+    if (format === 'zip') {
+      const zip = await zipIndex(blob);
+      entries = zip.entries.map((e) => ({ name: e.name.replace(/\/$/, ''), dir: /\/$/.test(e.name) }));
+      read = zip.read;
+    } else {
+      try {
+        const arc = await sevenZipIndex(blob);
+        entries = arc.files;
+        read = arc.read;
+      } catch (e) {
+        /* z. B. verschluesselter Header: dann nur die Angaben aus dem Dateinamen */
+        info.readable = false;
+        info.note = e.message;
+        return info;
+      }
+    }
+
+    let raw = null;
+    try { raw = await read('backup-manifest.json'); } catch (e) { info.note = e.message; }
+    if (raw) {
+      let text = new TextDecoder('utf-8').decode(raw);
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+      let m = null;
+      try { m = JSON.parse(text); } catch (e) { m = null; }
+      if (m) {
+        info.manifest = true;
+        info.computer = String(m.Computer || info.computer);
+        info.user = String(m.User || '');
+        info.profile = String(m.Profile || info.profile);
+        info.edgeVersion = String(m.EdgeVersion || '');
+        if (m.CreatedUtc) {
+          const d = new Date(m.CreatedUtc);
+          if (!isNaN(d)) {
+            const pad = (n) => String(n).padStart(2, '0');
+            info.created = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+          }
+        }
+        info.itemCount = Number(m.ItemCount) || 0;
+        if (Array.isArray(m.Folders) && m.Folders.some((f) => /^extensions$/i.test(f))) info.extensions = true;
+      }
+    }
+    /* Profilordner im Archiv: oberste Ebene ausser dem Manifest */
+    const tops = new Set(entries.filter((e) => e.name.includes('/') || e.dir).map((e) => e.name.split('/')[0]).filter(Boolean));
+    const hasPrefs = [...tops].some((t) => entries.some((e) => !e.dir && e.name.toLowerCase() === (t + '/preferences').toLowerCase()));
+    const listsManifest = entries.some((e) => !e.dir && /^backup-manifest\.json$/i.test(e.name));
+    if (!info.manifest && !hasPrefs && !listsManifest) throw new Error('backup-manifest.json fehlt – kein Edge-Profil-Backup');
+    if (!info.profile && tops.size) info.profile = [...tops][0];
+    if (!info.itemCount) info.itemCount = entries.filter((e) => !e.dir && e.name.includes('/')).length;
+    if (entries.some((e) => /^[^/]+\/Extensions(\/|$)/i.test(e.name))) info.extensions = true;
+    return info;
+  }
+
   global.Importers = {
     parseBundle, parseSetupComplete, parseOfficeConfig, parseUnattend, patchUnattend,
     ensureSilentDisplay, detectType, normManager, mkPkg, dedupe, parseReg, decodeRegBytes,
-    readZipEntry, parsePkProfile, readExeVersion
+    readZipEntry, parsePkProfile, readExeVersion, zipIndex, sevenZipIndex, parseEdgeBackup, isEdgeBackupName, edgeBackupName
   };
 })(window);

@@ -2,12 +2,12 @@ name: Tests
 
 # Bei jedem Push auf main und in jedem Pull Request:
 # - node: Pruefwerkzeuge, ISO-Schreiber (mit Gegenprobe 7-Zip/udfinfo),
-#   .reg-Import, Win-ProfileKit-Profile und Antwortdatei-Designer (Chromium ueber Playwright)
+#   .reg-Import, Win-ProfileKit-Profile, Edge-Profil-Backups und Antwortdatei-Designer (Chromium ueber Playwright)
 # - golden: Antwortdatei-Designer (js/ug) gegen das C#-Original von
 #   cschneegans/unattend-generator auf dem Port-Stand - Byte fuer Byte
 # - powershell: die erzeugten Skripte auf einem Windows-Runner - Syntax und
 #   PSScriptAnalyzer unter Windows PowerShell 5.1 und PowerShell 7,
-#   Funktionstests (Registry, Default-Profil, Diagnose.ps1) unter 5.1.
+#   Funktionstests (Registry, Default-Profil, Diagnose.ps1, Edge-Backup) unter 5.1.
 on:
   push:
     branches: [main]
@@ -31,6 +31,7 @@ jobs:
       - run: node tools/check-i18n.js
       - run: node tools/test-reg.js
       - run: node tools/test-profilekit.js
+      - run: node tools/test-edgebackup.js
       - run: node tools/test-iso.js
       - name: Playwright (Chromium)
         run: |

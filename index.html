@@ -41,13 +41,14 @@
     <button class="nav-item" data-view="drivers"><span class="ico">⌗</span><span data-i18n="nav-treiber">Treiber</span><span class="badge" id="badgeDrivers">0</span></button>
     <button class="nav-item" data-view="files"><span class="ico">🗀</span><span data-i18n="nav-eigene-dateien">Eigene Dateien</span><span class="badge" id="badgeFiles">0</span></button>
     <button class="nav-item" data-view="profiles"><span class="ico">👤</span><span data-i18n="nav-profile">Profile</span><span class="badge" id="badgeProfiles">0</span></button>
+    <button class="nav-item" data-view="edge"><span class="ico">◩</span><span data-i18n="nav-edge">Edge-Backup</span><span class="badge" id="badgeEdge">0</span></button>
     <button class="nav-item" data-view="custom"><span class="ico">›_</span><span data-i18n="nav-eigene-befehle">Eigene Befehle</span></button>
     <button class="nav-item" data-view="answer"><span class="ico">✎</span><span data-i18n="nav-antwortdatei">Antwortdatei</span></button>
     <button class="nav-item" data-view="settings"><span class="ico">⚒</span><span data-i18n="nav-einstellungen">Einstellungen</span></button>
     <button class="nav-item" data-view="preview"><span class="ico">◲</span><span data-i18n="nav-vorschau">Vorschau</span></button>
     <button class="nav-item" data-view="about"><span class="ico">ⓘ</span><span data-i18n="nav-ueber">Über</span></button>
     <div class="sidebar-foot">
-      <div id="dropHint" class="drop-hint" data-i18n="dateien-irgendwo-ablegen-zum-importieren">Dateien irgendwo ablegen zum Importieren<br><small>.ubundle · .cmd · .ps1 · .reg · .xml · .json · .pkprofile</small></div>
+      <div id="dropHint" class="drop-hint" data-i18n="dateien-irgendwo-ablegen-zum-importieren">Dateien irgendwo ablegen zum Importieren<br><small>.ubundle · .cmd · .ps1 · .reg · .xml · .json · .pkprofile · EdgeBackup_*.zip/.7z</small></div>
     </div>
   </nav>
 
@@ -78,13 +79,13 @@
       <h2 data-i18n="import-2">Import</h2>
       <p class="lead" data-i18n="bestehende-skripte-und-paketlisten-einlesen">Bestehende Skripte und Paketlisten einlesen. Erkannt werden UniGetUI-Bundles, winget-Exporte,
       <code>SetupComplete.cmd</code>, ODT-<code>Configuration.xml</code>, PowerShell-Skripte, <code>.reg</code>-Dateien,
-      <code>autounattend.xml</code>, AppLocker-Richtlinien, WLAN-Profile, Win-ProfileKit-Profile (<code>.pkprofile</code>) und gespeicherte Projekte.</p>
+      <code>autounattend.xml</code>, AppLocker-Richtlinien, WLAN-Profile, Win-ProfileKit-Profile (<code>.pkprofile</code>), Edge-Profil-Backups (<code>EdgeBackup_*.zip</code>/<code>.7z</code>) und gespeicherte Projekte.</p>
 
       <div class="dropzone" id="dropzone">
         <div class="dz-inner">
           <div class="dz-ico">↧</div>
           <div><span data-i18n="dateien-hierher-ziehen-oder"><b>Dateien hierher ziehen</b> oder </span><button class="btn small" id="btnPickFiles" data-i18n="auswaehlen">auswählen</button></div>
-          <div class="dz-types" data-i18n="ubundle-json-cmd-bat-ps1">.ubundle · .json · .yaml · .cmd/.bat · .ps1 · .reg · autounattend.xml · Configuration.xml · AppLocker.xml · WLAN-Profil.xml · .pkprofile · .oemproj.json · .exe/.msi</div>
+          <div class="dz-types" data-i18n="ubundle-json-cmd-bat-ps1">.ubundle · .json · .yaml · .cmd/.bat · .ps1 · .reg · autounattend.xml · Configuration.xml · AppLocker.xml · WLAN-Profil.xml · .pkprofile · EdgeBackup_*.zip/.7z · .oemproj.json · .exe/.msi</div>
         </div>
         <input type="file" id="fileInput" multiple hidden>
       </div>
@@ -466,6 +467,48 @@
         <div class="table-wrap">
           <table class="tbl" id="profilesTable">
             <thead><tr><th class="w-chk"></th><th data-i18n="th-profil">Profil</th><th data-i18n="th-module">Module</th><th data-i18n="th-zielbenutzer">Zielbenutzer</th><th class="w-act"></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- EDGE-PROFIL-BACKUPS (edge-profile-backup) -->
+    <section class="view" id="view-edge">
+      <h2 data-i18n="edge-titel">Edge-Profil-Backups</h2>
+      <p class="lead" data-i18n="edge-lead">Spielt Backups aus <a href="https://github.com/dmatrix68-boop/edge-profile-backup" target="_blank" rel="noopener">edge-profile-backup</a>
+      zurück – genau das, was die Edge-Konto-Synchronisierung nicht mitbringt: Einstellungen und Daten der Erweiterungen,
+      offene Tabs und die letzte Sitzung. Lesezeichen, Kennwörter und die Erweiterungen selbst kommen weiter über das Konto.</p>
+      <label class="switch"><input type="checkbox" id="edgeEnabled"><span></span><span data-i18n="modul-aktiv">Modul aktiv</span></label>
+
+      <div class="panel">
+        <div class="row wrap">
+          <label class="field">
+            <span><span data-i18n="edge-zeitpunkt">Zurückspielen</span></span>
+            <select id="edgeMode">
+              <option value="shortcut" data-i18n="edge-mode-shortcut">per Verknüpfung nach der Anmeldung im Edge-Konto (empfohlen)</option>
+              <option value="firstlogon" data-i18n="edge-mode-firstlogon">sofort in Phase 2, vor dem ersten Start von Edge</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" id="edgeModeHint"></p>
+        <div class="row wrap mt-s">
+          <button class="btn primary" id="btnEdgeAdd" data-i18n="edge-hinzufuegen">Backups hinzufügen</button>
+          <input type="file" id="edgeInput" accept=".zip,.7z" multiple hidden>
+          <button class="btn" id="btnEdge7zip" data-i18n="edge-7zip-uebernehmen" hidden>7-Zip in die Anwendungen übernehmen</button>
+          <span class="hint" data-i18n="edge-nur-zip">Backups werden nur im ZIP mitgeliefert, nicht in der Projektdatei gespeichert.</span>
+        </div>
+        <div class="row wrap mt-s">
+          <button class="btn" id="btnEdgeExe" data-i18n="edge-7zip-mitliefern">7-Zip mitliefern (7zr.exe / 7za.exe)</button>
+          <input type="file" id="edgeExeInput" accept=".exe" hidden>
+          <button class="btn small" id="btnEdgeExeClear" data-i18n-title="edge-7zip-entfernen" title="Mitgeliefertes 7-Zip entfernen" hidden>✕</button>
+          <span class="hint" id="edgeExeInfo"></span>
+          <a class="hint" href="https://www.7-zip.org/download.html" target="_blank" rel="noopener" data-i18n="edge-7zip-download">7zr.exe bzw. „7-Zip Extra“ (7za.exe) von 7-zip.org</a>
+        </div>
+        <p class="hint" id="edge7zHint" style="color:var(--warn)"></p>
+        <div class="table-wrap">
+          <table class="tbl" id="edgeTable">
+            <thead><tr><th class="w-chk"></th><th data-i18n="th-backup">Backup</th><th data-i18n="th-gesichert">Gesichert</th><th data-i18n="th-zielprofil">Zielprofil</th><th data-i18n="th-zielbenutzer">Zielbenutzer</th><th class="w-act"></th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -1073,7 +1116,7 @@
         </div>
         <p class="lead" data-i18n="ueber-beschreibung">Erzeugt eine fertige <code>$OEM$</code>-Ordnerstruktur für Windows-11-Installationsmedien:
         Anwendungen per winget und weiteren Paketmanagern, Office per ODT, Tweaks, Bloatware-Entfernung, Windows-Komponenten,
-        Treiber, eigene Dateien, Win-ProfileKit-Profile und eine Antwortdatei. Läuft vollständig im Browser – ohne Installation
+        Treiber, eigene Dateien, Win-ProfileKit-Profile, Edge-Profil-Backups und eine Antwortdatei. Läuft vollständig im Browser – ohne Installation
         und ohne Server; Projekte und Dateien verlassen den Rechner nicht.</p>
         <div class="about-warn">
           <b data-i18n="ueber-haftung-titel">Haftungsausschluss</b>
@@ -1088,6 +1131,8 @@
           <li><a href="https://github.com/dmatrix68-boop/OEM-script-gen/issues/new" target="_blank" rel="noopener" data-i18n="ueber-link-problem">Ein Problem melden oder eine Funktion vorschlagen</a></li>
           <li><a href="https://github.com/dmatrix68-boop" target="_blank" rel="noopener" data-i18n="ueber-link-profil">Dirk Müller auf GitHub</a></li>
           <li><a href="https://github.com/dmatrix68-boop/Win-ProfileKit" target="_blank" rel="noopener" data-i18n="ueber-link-profilekit">Win-ProfileKit – Programm- und Windows-Einstellungen als Profile</a></li>
+          <li><a href="https://github.com/dmatrix68-boop/edge-profile-backup" target="_blank" rel="noopener" data-i18n="ueber-link-edgebackup">edge-profile-backup – Extension-Einstellungen und Tabs von Edge sichern</a></li>
+          <li><a href="https://github.com/builtbybel/FluentCleaner" target="_blank" rel="noopener" data-i18n="ueber-link-fluentcleaner">FluentCleaner – Herkunft vieler Tweaks</a></li>
         </ul>
       </div>
 

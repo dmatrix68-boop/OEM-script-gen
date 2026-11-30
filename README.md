@@ -57,8 +57,10 @@ ZIP entpacken, `index.html` öffnen. Im Paket sind die Screenshots nur verlinkt.
   Auswertung (Produkte, Sprachen, Kanal) und Prüfung auf unbeaufsichtigte
   Installation. Läuft standardmäßig in Phase 2, weil das Deployment Tool die
   Installationsdateien aus dem Netz lädt.
-* **System-Tweaks** – rund 35 Einstellungen zu Explorer, Taskleiste, Datenschutz,
-  System und Netzwerk. Benutzerbezogene Werte werden in Phase 1 in
+* **System-Tweaks** – rund 90 Einstellungen zu Explorer, Taskleiste und Startmenü,
+  Datenschutz, KI-Funktionen (Copilot, Recall, Click to Do, Paint, Editor, Edge, Chrome),
+  Edge-Richtlinien, System, Windows Update und Netzwerk – viele davon aus dem Tweak-Katalog
+  von [FluentCleaner](https://github.com/builtbybel/FluentCleaner). Benutzerbezogene Werte werden in Phase 1 in
   `C:\Users\Default\NTUSER.DAT` geschrieben und gelten damit für neue Konten.
   Einstellungen, die einen laufenden Netzwerk- oder Dienststack brauchen, werden
   automatisch in Phase 2 nachgeholt (siehe unten).
@@ -83,6 +85,11 @@ ZIP entpacken, `index.html` öffnen. Im Paket sind die Screenshots nur verlinkt.
   samt `profilekit.exe` aufnehmen, die winget-Pakete der Profile per Klick in die Anwendungen
   übernehmen. Phase 1 schreibt die Windows-Einstellungen ins Default-Profil, Phase 2 wendet die
   Profile nach den Installationen an (siehe unten).
+* **Edge-Profil-Backups** – Backups aus [edge-profile-backup](https://github.com/dmatrix68-boop/edge-profile-backup)
+  (`EdgeBackup_*.zip`/`.7z`) einlesen und auf dem neuen Rechner zurückspielen: Einstellungen
+  der Erweiterungen, offene Tabs und Sitzung – das, was die Edge-Konto-Synchronisierung nicht
+  mitbringt. Per Desktop-Verknüpfung nach der Anmeldung im Edge-Konto oder sofort in Phase 2
+  (siehe unten).
 * **autounattend.xml** – wird als Auslöser erzeugt oder, wenn Sie bereits eine
   Antwortdatei verwenden, importiert und **ergänzt statt ersetzt**: die Aufrufe
   werden mit fortlaufender `<Order>` in die vorhandenen Blöcke eingefügt.
@@ -373,6 +380,39 @@ Projektdatei – Profile und `profilekit.exe` stehen nicht in der Projektdatei).
 merkt sich der Browser aber wie unter *Eigene Dateien* ihre Quellen und bindet sie beim Laden
 des Projekts direkt wieder ein (ggf. ein Klick auf **Quellen einbinden**).
 
+### Edge-Profil-Backups
+
+[edge-profile-backup](https://github.com/dmatrix68-boop/edge-profile-backup) sichert mit
+`Backup-EdgeProfile.ps1` genau das, was die Edge-Konto-Synchronisierung nicht wiederherstellt:
+Einstellungen und Daten der Erweiterungen (`Local Extension Settings`, `IndexedDB`, `Local Storage` …),
+offene Tabs und die letzte Sitzung, optional die Extension-Pakete. Auf der Seite **Edge-Backup**
+kommen diese Archive ins Paket. Die Tabelle zeigt Quellrechner, Benutzer, Profil, Edge-Version und
+Zeitpunkt aus `backup-manifest.json` – bei `.zip` (nur Zentralverzeichnis und Manifest werden gelesen)
+wie bei `.7z`: ein eigener Leser für 7-Zip-Archive (Header, LZMA, LZMA2, ohne Zusatzbibliothek)
+entpackt bis zum Manifest, höchstens 32 MB; verschlüsselte oder größere Archive zeigen die Angaben
+aus dem Dateinamen.
+
+```
+$OEM$\$1\Install\
+├─ EdgeBackup\EdgeBackup_<PC>_<Profil>_<Zeitpunkt>.zip|.7z
+├─ EdgeBackup\Restore-EdgeProfile.ps1, backups.json
+└─ Modules\Restore-EdgeBackup.ps1
+```
+
+| Modus | Wirkung |
+|---|---|
+| Verknüpfung (Voreinstellung) | Phase 2 kopiert Backups und Skript nach `C:\ProgramData\OEM-Setup\EdgeBackup` und legt auf dem öffentlichen Desktop **Edge-Profil wiederherstellen** an. Der Benutzer meldet sich in Edge an, lässt die Erweiterungen synchronisieren und startet dann die Verknüpfung – so wie im Original vorgesehen, denn die Einstellungen liegen je Extension-ID. |
+| Sofort in Phase 2 | Spielt jedes Backup vor dem ersten Start von Edge ohne Rückfrage ins Zielprofil zurück (legt den Profilordner an). Zielbenutzer wie bei Win-ProfileKit: leer = Benutzer der ersten Anmeldung, sonst ein Konto, das sich schon einmal angemeldet hat. |
+
+`Restore-EdgeProfile.ps1` ist eigenständig (auch von Hand nutzbar: `-Archive`, `-ProfileName`,
+`-LocalAppData`, `-SevenZipPath`, `-Force`) und sichert vor dem Überschreiben nach
+`%TEMP%\EdgeRestore_Safety_*`. Für `.7z` sucht es 7-Zip in dieser Reihenfolge: `-SevenZipPath`, ein
+mitgeliefertes `7zr.exe`/`7za.exe` neben dem Skript (**7-Zip mitliefern** – offline, ohne Installation;
+im Verknüpfungsmodus wird es mit nach ProgramData kopiert), ein installiertes 7-Zip (beim Hinzufügen
+eines `.7z` übernimmt der Generator `7zip.7zip` automatisch in die Anwendungen, sofern kein 7-Zip
+mitgeliefert wird), zuletzt `tar.exe` von Windows. Cookies und Kennwörter enthält ein Backup bewusst nicht (DPAPI).
+Ein Beispiel-Backup liegt unter `samples/`.
+
 ### winget braucht einen Benutzerkontext
 
 `winget.exe` ist Teil eines MSIX-Pakets. Erreichbar ist es über den
@@ -545,7 +585,9 @@ sources/$OEM$/  bzw.  $OEM$/
     ├── Modules/                            Set-Tweaks, Remove-Bloatware,
     │                                       Install-Features, Install-Office,
     │                                       Install-Apps, Install-Files-P1/P2,
+    │                                       Restore-Profile, Restore-EdgeBackup,
     │                                       Invoke-Custom
+    ├── EdgeBackup/                        Edge-Profil-Backups und Restore-EdgeProfile.ps1
     ├── Office/Configuration.xml
     ├── Apps/  Paketliste.csv, packages.json, *.ubundle
     │   ├── Update-AppCache.ps1            Offline-Cache füllen/aktualisieren
@@ -752,6 +794,7 @@ tools/            check-escapes.js – prüft die Template-Literale auf verschlu
                   test-iso.js      – prüft den ISO-Schreiber
                   test-reg.js      – prüft den .reg-Import
                   test-profilekit.js – prüft Import und Erzeugung der Win-ProfileKit-Profile
+                  test-edgebackup.js – prüft Import und Erzeugung der Edge-Profil-Backups
                   test-unattend.js – prüft den Antwortdatei-Designer (Playwright)
                   sync-schneegans.js – Abgleich mit dem Original, erzeugt resources.js
                   test-golden.js   – Port gegen das C#-Original (golden/: Harness, Fälle)

@@ -300,6 +300,38 @@ if ($Functional) {
         } else { Ok ($profile + ': Diagnose.ps1 laeuft durch') }
     }
 
+    # 4e. Edge-Profil-Backup: samples\EdgeBackup_*.zip (Backslash-Eintraege wie
+    #     Compress-Archive unter 5.1) und .7z (7-Zip, LZMA2 wie Backup-EdgeProfile.ps1)
+    #     in ein leeres LOCALAPPDATA zurueckspielen - .7z mit dem 7-Zip des Runners
+    $edgeHelper = $null
+    foreach ($base in @('sources\$OEM$', '$OEM$')) {
+        $p = Join-Path $Root (Join-Path 'edge' (Join-Path $base '$1\Install\EdgeBackup\Restore-EdgeProfile.ps1'))
+        if (Test-Path -LiteralPath $p) { $edgeHelper = $p; break }
+    }
+    if (-not $edgeHelper) { Fail 'edge: Restore-EdgeProfile.ps1 nicht gefunden' }
+    else {
+        $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+        foreach ($ext in @('zip', '7z')) {
+            if ($ext -eq '7z' -and -not (Test-Path -LiteralPath $sevenZip) -and -not (Get-Command 7z.exe -ErrorAction SilentlyContinue)) {
+                Write-Host 'edge: 7-Zip fehlt auf dem Runner - .7z uebersprungen' -ForegroundColor Yellow
+                continue
+            }
+            $edgeSample = Join-Path (Split-Path -Parent $PSScriptRoot) ('samples\EdgeBackup_REFERENZ-VM_Default_2026-07-10_083000.' + $ext)
+            $lad = Join-Path ([IO.Path]::GetTempPath()) ('oem-edge-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+            New-Item -Path $lad -ItemType Directory -Force | Out-Null
+            $out = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $edgeHelper `
+                -Archive $edgeSample -ProfileName 'Default' -LocalAppData $lad -Force -NoPause 2>&1
+            $code = $LASTEXITCODE
+            $target = Join-Path $lad 'Microsoft\Edge\User Data\Default'
+            $extFile = Join-Path $target 'Local Extension Settings\odfafepnkmbhccpbejgmiehpchacaeak\000003.log'
+            if ($code -ne 0) { Fail ('edge ' + $ext + ': Restore-EdgeProfile.ps1 Exitcode ' + $code); Write-Host ($out | Out-String) }
+            elseif (-not (Test-Path -LiteralPath $extFile) -or -not (Test-Path -LiteralPath (Join-Path $target 'Preferences'))) {
+                Fail ('edge ' + $ext + ': Extension-Einstellungen oder Preferences nicht zurueckgespielt'); Write-Host ($out | Out-String)
+            } else { Ok ('edge: .' + $ext + '-Backup in ein neues Edge-Profil zurueckgespielt') }
+            Remove-Item -LiteralPath $lad -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     foreach ($k in @($userKey, $machineKey, $classKey)) { Remove-Item -LiteralPath $k -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
