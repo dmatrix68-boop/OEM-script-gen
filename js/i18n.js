@@ -847,6 +847,7 @@
     'Phase 1': 'Phase 1',
     'Phase 2': 'Phase 2',
     ' · läuft in Phase 2': ' · runs in phase 2',
+    'läuft in Phase 2': 'runs in phase 2',
     'Anwendungen': 'Applications',
     'Office (ODT)': 'Office (ODT)',
     'Tweaks': 'Tweaks',

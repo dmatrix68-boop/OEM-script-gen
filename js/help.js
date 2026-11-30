@@ -225,7 +225,8 @@ vorhanden ist. Fehlt es, meldet die Zusammenfassung einen Fehler.</p>`
 <p>Rund 90 Einstellungen zu Explorer, Taskleiste und Startmenü, Datenschutz, KI-Funktionen, Edge, System, Windows Update
 und Netzwerk – per Klick an- und abwählbar. Viele davon stammen aus dem Tweak-Katalog von
 <a href="https://github.com/builtbybel/FluentCleaner" target="_blank" rel="noopener">FluentCleaner</a>.
-Jede Kachel zeigt Kategorie, Beschreibung und Besonderheiten.</p>
+Die Tweaks sind nach Kategorien gruppiert; neben jeder Überschrift steht, wie viele davon gewählt sind. Jede Kachel
+zeigt Beschreibung und Besonderheiten.</p>
 
 <h3>Einstellungen</h3>
 <dl>
@@ -989,8 +990,8 @@ present. If it is missing, the summary reports an error.</p>`
       html: `
 <p>About 90 settings for Explorer, taskbar and Start menu, privacy, AI features, Edge, system, Windows Update and
 network – switched on and off with a click. Many of them come from the tweak catalogue of
-<a href="https://github.com/builtbybel/FluentCleaner" target="_blank" rel="noopener">FluentCleaner</a>. Each card
-shows category, description and particulars.</p>
+<a href="https://github.com/builtbybel/FluentCleaner" target="_blank" rel="noopener">FluentCleaner</a>. The tweaks are grouped by category;
+next to each heading you see how many of them are selected. Each card shows description and particulars.</p>
 
 <h3>Settings</h3>
 <dl>

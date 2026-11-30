@@ -682,38 +682,69 @@
 
   /* ---------------- Tweaks ---------------- */
 
+  /*  Je Kategorie ein Kasten (fieldset), die Ueberschrift sitzt auf der
+      Rahmenlinie; daneben wie viele Tweaks der Kategorie gewaehlt sind. */
   function renderTweaks() {
     const box = $('#tweaksList');
     const filter = ($('#tweaksFilter').value || '').toLowerCase();
     box.innerHTML = '';
-    const cats = [];
-    Catalog.TWEAKS.forEach((t) => { if (!cats.includes(t.cat)) cats.push(t.cat); });
-
+    const groups = new Map();
     for (const t of Catalog.TWEAKS) {
+      if (!groups.has(t.cat)) groups.set(t.cat, []);
+      groups.get(t.cat).push(t);
+    }
+
+    let shown = 0;
+    for (const [cat, all] of groups) {
       /* Sowohl die deutsche Vorlage als auch die angezeigte Fassung durchsuchen,
          damit der Filter in beiden Sprachen greift. */
-      const haystack = [t.label, t.cat, t.desc || '', T(t.label), T(t.cat), T(t.desc || '')].join(' ').toLowerCase();
-      if (filter && !haystack.includes(filter)) continue;
-      const on = state.tweaks.selected.includes(t.id);
-      const lab = document.createElement('label');
-      lab.className = 'tweak' + (on ? ' sel' : '');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox'; cb.checked = on;
-      cb.addEventListener('change', () => {
-        if (cb.checked) { if (!state.tweaks.selected.includes(t.id)) state.tweaks.selected.push(t.id); }
-        else state.tweaks.selected = state.tweaks.selected.filter((x) => x !== t.id);
-        lab.classList.toggle('sel', cb.checked);
-        refresh();
-      });
-      const div = document.createElement('div');
-      const late = t.deferPs && t.ps && state.tweaks.phase === 'setup';
-      div.innerHTML = '<div class="cat">' + T(t.cat) + (late ? T(' · läuft in Phase 2') : '') +
-        '</div><div class="t"></div>' + (t.desc ? '<div class="d"></div>' : '');
-      div.querySelector('.t').textContent = T(t.label);
-      if (t.desc) div.querySelector('.d').textContent = T(t.desc);
-      lab.appendChild(cb); lab.appendChild(div);
-      box.appendChild(lab);
+      const list = all.filter((t) => !filter ||
+        [t.label, t.cat, t.desc || '', T(t.label), T(t.cat), T(t.desc || '')].join(' ').toLowerCase().includes(filter));
+      if (!list.length) continue;
+      shown += list.length;
+
+      const group = document.createElement('fieldset');
+      group.className = 'tweak-group';
+      const legend = document.createElement('legend');
+      legend.innerHTML = '<span class="name"></span><span class="count"></span>';
+      legend.querySelector('.name').textContent = T(cat);
+      const count = legend.querySelector('.count');
+      const updateCount = () => {
+        const n = all.filter((t) => state.tweaks.selected.includes(t.id)).length;
+        count.textContent = n + ' / ' + all.length;
+        count.classList.toggle('on', n > 0);
+      };
+      updateCount();
+      group.appendChild(legend);
+      const grid = document.createElement('div');
+      grid.className = 'tweaks';
+      group.appendChild(grid);
+
+      for (const t of list) {
+        const on = state.tweaks.selected.includes(t.id);
+        const lab = document.createElement('label');
+        lab.className = 'tweak' + (on ? ' sel' : '');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.checked = on;
+        cb.addEventListener('change', () => {
+          if (cb.checked) { if (!state.tweaks.selected.includes(t.id)) state.tweaks.selected.push(t.id); }
+          else state.tweaks.selected = state.tweaks.selected.filter((x) => x !== t.id);
+          lab.classList.toggle('sel', cb.checked);
+          updateCount();
+          refresh();
+        });
+        const div = document.createElement('div');
+        const late = t.deferPs && t.ps && state.tweaks.phase === 'setup';
+        div.innerHTML = (late ? '<div class="cat"></div>' : '') + '<div class="t"></div>' + (t.desc ? '<div class="d"></div>' : '');
+        if (late) div.querySelector('.cat').textContent = T('läuft in Phase 2');
+        div.querySelector('.t').textContent = T(t.label);
+        if (t.desc) div.querySelector('.d').textContent = T(t.desc);
+        lab.appendChild(cb); lab.appendChild(div);
+        grid.appendChild(lab);
+      }
+      box.appendChild(group);
     }
+    if (!shown) box.innerHTML = '<p class="muted" style="padding:18px;text-align:center">' + T('Keine Treffer.') + '</p>';
     renderTweakDeferHint();
     renderRegFiles();
   }
