@@ -8,7 +8,9 @@
       voll     - alle Module aktiv, alle Tweaks/Bloatware/Komponenten, mehrere
                  Paketmanager, Office mit lokaler Quelle, Treiber mit
                  Modellfilter, eigene Dateien und Befehle, .reg-Werte,
-                 Win-ProfileKit-Profile (Phase 1 und 2)
+                 Win-ProfileKit-Profile (Phase 1 und 2), Edge-Backups per
+                 Verknuepfung
+      edge     - Edge-Backups sofort in Phase 2 (fester und angemeldeter Benutzer)
       phase1   - Anwendungen (mit Offline-Cache), Office und Komponenten in
                  Phase 1, nur SetupComplete.cmd, RunOnce, Neustart am Ende
       cache    - nur Anwendungen mit Offline-Cache, ohne Netzwerk-Wartezeit
@@ -64,6 +66,7 @@ function base() {
     drivers: { enabled: false, phase: 'setup', timeoutMin: 10, items: [] },
     files: { items: [] },
     profiles: { enabled: false, phase1Windows: true, exe: null, exePresent: false, items: [] },
+    edge: { enabled: false, mode: 'shortcut', items: [] },
     custom: { cmdEnabled: true, cmd: '', psEnabled: true, psPhase: 'setup', ps: '' },
     iso: { noPrompt: false },
     answer: { enabled: false }
@@ -114,6 +117,14 @@ const profiles = {
       { name: "Test O'Brien", user: 'test2', enabled: true, blob: null, blobPresent: false,
         modules: [{ id: 'vlc', name: 'VLC', wingetId: 'VideoLAN.VLC' }] }
     ];
+    /* Edge-Backups: ein vorhandenes .7z und ein fehlendes .zip, Verknuepfung */
+    s.edge.enabled = true;
+    s.edge.exe = new Blob(['MZ']); s.edge.exeName = '7zr.exe';
+    s.edge.items = [
+      { name: 'EdgeBackup_PC1_Default_2026-07-10_083000.7z', profile: 'Default', user: '', enabled: true, blob: new Blob(['7z']), blobPresent: true,
+        info: { format: '7z', created: '2026-07-10 08:30' } },
+      { name: "EdgeBackup_PC1_Profile 1_2026-07-11_090000.zip", profile: "Profile 1", user: '', enabled: true, blob: null, blobPresent: false }
+    ];
     s.custom.cmd = 'echo Hallo';
     s.custom.ps = "Write-Host 'Eigener Code mit Umlauten: äöü'";
     s.options.toastOnFinish = true; s.options.selfDelete = true;
@@ -126,6 +137,17 @@ const profiles = {
     s.office.enabled = true; s.office.phase = 'setup';
     s.features.enabled = true; s.features.phase = 'setup'; s.features.selected = ['NetFx3', 'OpenSSH.Server~~~~0.0.1.0'];
     s.options.trigger = 'setupcomplete'; s.options.phase2Runner = 'runonce'; s.options.finish = 'reboot';
+    return s;
+  })(),
+  edge: (() => {
+    const s = base();
+    s.tweaks.enabled = false;
+    s.apps.enabled = false;
+    s.edge.enabled = true; s.edge.mode = 'firstlogon';
+    s.edge.items = [
+      { name: 'EdgeBackup_PC1_Default_2026-07-10_083000.zip', profile: 'Default', user: '', enabled: true, blob: new Blob(['PK']), blobPresent: true },
+      { name: "EdgeBackup_PC2_Default_2026-07-12_101500.zip", profile: 'Default', user: "O'Brien", enabled: true, blob: new Blob(['PK']), blobPresent: true }
+    ];
     return s;
   })(),
   cache: (() => {

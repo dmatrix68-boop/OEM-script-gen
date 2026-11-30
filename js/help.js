@@ -222,8 +222,11 @@ vorhanden ist. Fehlt es, meldet die Zusammenfassung einen Fehler.</p>`
     tweaks: {
       title: 'System-Tweaks',
       html: `
-<p>Rund 35 Einstellungen zu Explorer, Taskleiste, Datenschutz, System und Netzwerk – per Klick an- und abwählbar.
-Jede Kachel zeigt Kategorie, Beschreibung und Besonderheiten.</p>
+<p>Rund 90 Einstellungen zu Explorer, Taskleiste und Startmenü, Datenschutz, KI-Funktionen, Edge, System, Windows Update
+und Netzwerk – per Klick an- und abwählbar. Viele davon stammen aus dem Tweak-Katalog von
+<a href="https://github.com/builtbybel/FluentCleaner" target="_blank" rel="noopener">FluentCleaner</a>.
+Die Tweaks sind nach Kategorien gruppiert; neben jeder Überschrift steht, wie viele davon gewählt sind. Jede Kachel
+zeigt Beschreibung und Besonderheiten.</p>
 
 <h3>Einstellungen</h3>
 <dl>
@@ -483,6 +486,69 @@ Referenz-VM. Die <a data-help="apps">Anwendungen</a> installieren die Programme,
   <li><b>Quellen merken (Chrome, Edge):</b> Wie unter <a data-help="files">Eigene Dateien</a> merkt sich der Browser,
   woher profilekit.exe und die Profile stammen, und bindet sie beim Laden des Projekts direkt wieder ein – braucht Chrome
   dafür erneut deine Freigabe, genügt ein Klick auf <b>Quellen einbinden</b>. Nur im selben Browser und Profil.</li>
+</ul>`
+    },
+
+    edge: {
+      title: 'Edge-Profil-Backups',
+      html: `
+<p>Spielt Backups aus <a href="https://github.com/dmatrix68-boop/edge-profile-backup" target="_blank" rel="noopener">edge-profile-backup</a>
+zurück. Die Edge-Konto-Synchronisierung bringt Favoriten, Kennwörter, Verlauf und die <i>Liste</i> der Erweiterungen mit –
+nicht aber deren <b>Einstellungen und Daten</b>, die <b>offenen Tabs</b> und die letzte Sitzung. Genau diese Lücke schließt
+das Backup.</p>
+
+<h3>Ablauf</h3>
+<ol>
+  <li>Auf dem Quellrechner sichern: <code>.\\Backup-EdgeProfile.ps1 -CloseEdge</code> – es entsteht
+  <code>EdgeBackup_&lt;Computer&gt;_&lt;Profil&gt;_&lt;Zeitpunkt&gt;.7z</code> (mit 7-Zip) bzw. <code>.zip</code>.</li>
+  <li>Hier <b>Backups hinzufügen</b> oder die Datei einfach auf das Fenster ziehen. Die Tabelle zeigt Quellrechner,
+  Benutzer, Profil, Edge-Version und Zeitpunkt aus dem Manifest – bei <code>.zip</code> wie bei <code>.7z</code>: der
+  Generator liest 7-Zip-Archive selbst (LZMA/LZMA2, ohne Zusatzprogramm), entpackt dafür aber nur bis zum Manifest und
+  höchstens 32&nbsp;MB. Verschlüsselte oder größere Archive zeigen die Angaben aus dem Dateinamen.</li>
+  <li><b>Zielprofil</b>: der Edge-Profilordner auf dem neuen Rechner – <code>Default</code> für das erste Profil, weitere heißen
+  <code>Profile 1</code>, <code>Profile 2</code> …</li>
+</ol>
+
+<h3>Zurückspielen</h3>
+<dl>
+  <dt>Per Verknüpfung nach der Anmeldung im Edge-Konto (empfohlen)</dt>
+  <dd>Phase 2 kopiert Backups und Skript nach <code>C:\\ProgramData\\OEM-Setup\\EdgeBackup</code> (das übersteht das Aufräumen des
+  Install-Ordners) und legt auf dem öffentlichen Desktop <b>Edge-Profil wiederherstellen</b> an. Der Benutzer meldet sich in Edge
+  an, wartet, bis die Synchronisierung die Erweiterungen installiert hat, und startet dann die Verknüpfung. Das Skript fragt
+  nach, beendet Edge auf Wunsch und bietet bei mehreren Backups eine Auswahl an. So ist es auch im Original vorgesehen: die
+  Einstellungen liegen je <b>Extension-ID</b> und passen nur zu denselben, schon installierten Erweiterungen.</dd>
+  <dt>Sofort in Phase 2, vor dem ersten Start von Edge</dt>
+  <dd><code>Restore-EdgeBackup.ps1</code> spielt jedes Backup ohne Rückfrage zurück und legt den Profilordner an, wenn Edge ihn
+  noch nicht hat. <b>Zielbenutzer leer</b>: der Benutzer der ersten Anmeldung – läuft Phase 2 als SYSTEM, wird der angemeldete
+  Benutzer ermittelt. <b>Mit Zielbenutzer</b>: dessen Profil muss es schon geben (das Konto hat sich einmal angemeldet);
+  dafür sind Administratorrechte nötig. Geeignet, wenn Tabs und Sitzung sofort da sein sollen; ob die Extension-Daten
+  erhalten bleiben, hängt davon ab, dass die Synchronisierung später genau diese Erweiterungen installiert.</dd>
+</dl>
+
+<h3>Hinweise</h3>
+<ul>
+  <li><b>.7z auf dem Zielrechner</b> – drei Wege, in dieser Reihenfolge gesucht:
+    <ol>
+      <li><b>7-Zip mitliefern</b>: <code>7zr.exe</code> (eigenständig, nur .7z) oder <code>7za.exe</code> aus „7-Zip Extra“ von
+      <a href="https://www.7-zip.org/download.html" target="_blank" rel="noopener">7-zip.org</a> wählen – es liegt dann neben dem Skript
+      (und wird im Verknüpfungsmodus mit nach ProgramData kopiert). Funktioniert ohne Installation und ohne Netz.
+      <code>7z.exe</code> allein reicht nicht, es braucht <code>7z.dll</code>.</li>
+      <li><b>Installiertes 7-Zip</b>: beim Hinzufügen eines <code>.7z</code> übernimmt der Generator <code>7zip.7zip</code> automatisch
+      in die <a data-help="apps">Anwendungen</a>, sofern kein 7-Zip mitgeliefert wird; die Anwendungen laufen in Phase 2 vor diesem Modul.</li>
+      <li>Ersatzweise das <code>tar.exe</code> von Windows.</li>
+    </ol>
+  Von Hand geht auch <code>-SevenZipPath &lt;Pfad zu 7z.exe&gt;</code> – wie beim Backup-Skript des Originals.</li>
+  <li>Vor dem Überschreiben sichert das Skript den bisherigen Stand nach <code>%TEMP%\\EdgeRestore_Safety_&lt;Zeitpunkt&gt;</code>.</li>
+  <li>Cookies und Kennwörter enthält ein Backup bewusst nicht: deren Schlüssel ist per DPAPI an Benutzer und Rechner gebunden.
+  <i>Secure Preferences</i> bleiben unangetastet; Edge kann deshalb einzelne geschützte Einstellungen (Startseite u.&nbsp;Ä.)
+  zurücksetzen.</li>
+  <li>Kommen die Tabs nicht von selbst: Edge-Einstellungen → <i>Start, Startseite und neue Registerkarten</i> →
+  <i>Registerkarten aus der vorherigen Sitzung öffnen</i>.</li>
+  <li>Nicht mit dem Tweak „Edge: Anmeldung im Browser verbieten“ kombinieren – ohne Konto keine Synchronisierung der
+  Erweiterungen. Passend dazu: „Edge: Erststart-Assistent ausblenden“.</li>
+  <li>Das Skript <code>EdgeBackup\\Restore-EdgeProfile.ps1</code> lässt sich auch von Hand starten, z.&nbsp;B. mit
+  <code>-Archive &lt;Datei&gt; -ProfileName "Profile 1"</code>.</li>
+  <li><b>Quellen merken (Chrome, Edge):</b> wie bei den Profilen bindet der Browser die Backups beim Laden des Projekts wieder ein.</li>
 </ul>`
     },
 
@@ -922,8 +988,10 @@ present. If it is missing, the summary reports an error.</p>`
     tweaks: {
       title: 'System tweaks',
       html: `
-<p>About 35 settings for Explorer, taskbar, privacy, system and network – switched on and off with a click. Each card
-shows category, description and particulars.</p>
+<p>About 90 settings for Explorer, taskbar and Start menu, privacy, AI features, Edge, system, Windows Update and
+network – switched on and off with a click. Many of them come from the tweak catalogue of
+<a href="https://github.com/builtbybel/FluentCleaner" target="_blank" rel="noopener">FluentCleaner</a>. The tweaks are grouped by category;
+next to each heading you see how many of them are selected. Each card shows description and particulars.</p>
 
 <h3>Settings</h3>
 <dl>
@@ -1178,6 +1246,67 @@ Installers can be run with silent parameters.</p>
   <li><b>Remembered sources (Chrome, Edge):</b> as under <a data-help="files">Own files</a>, the browser remembers where
   profilekit.exe and the profiles came from and attaches them again right away when the project is loaded – if Chrome
   needs your permission again, one click on <b>Attach sources</b> is enough. Only in the same browser and profile.</li>
+</ul>`
+    },
+
+    edge: {
+      title: 'Edge profile backups',
+      html: `
+<p>Restores backups from <a href="https://github.com/dmatrix68-boop/edge-profile-backup" target="_blank" rel="noopener">edge-profile-backup</a>.
+The Edge account sync brings favorites, passwords, history and the <i>list</i> of extensions – but not their
+<b>settings and data</b>, the <b>open tabs</b> and the last session. That is exactly the gap the backup closes.</p>
+
+<h3>Workflow</h3>
+<ol>
+  <li>Back up on the source computer: <code>.\\Backup-EdgeProfile.ps1 -CloseEdge</code> – this creates
+  <code>EdgeBackup_&lt;computer&gt;_&lt;profile&gt;_&lt;timestamp&gt;.7z</code> (with 7-Zip) or <code>.zip</code>.</li>
+  <li><b>Add backups</b> here or simply drop the file onto the window. The table shows source computer, user, profile, Edge
+  version and time from the manifest – for <code>.zip</code> and <code>.7z</code> alike: the generator reads 7-Zip archives
+  itself (LZMA/LZMA2, no extra program), but only unpacks up to the manifest and at most 32&nbsp;MB. Encrypted or larger
+  archives show the details from the file name.</li>
+  <li><b>Target profile</b>: the Edge profile folder on the new computer – <code>Default</code> for the first profile, further
+  ones are called <code>Profile 1</code>, <code>Profile 2</code> …</li>
+</ol>
+
+<h3>Restoring</h3>
+<dl>
+  <dt>Via shortcut after signing in to the Edge account (recommended)</dt>
+  <dd>Phase 2 copies the backups and the script to <code>C:\\ProgramData\\OEM-Setup\\EdgeBackup</code> (this survives the clean-up
+  of the install folder) and creates <b>Restore Edge profile</b> on the public desktop. The user signs in to Edge, waits until the
+  sync has installed the extensions and then starts the shortcut. The script asks first, closes Edge on request and offers a
+  choice if there are several backups. This is how the original intends it: the settings are stored per <b>extension ID</b> and
+  only match the same, already installed extensions.</dd>
+  <dt>Right away in phase 2, before Edge starts for the first time</dt>
+  <dd><code>Restore-EdgeBackup.ps1</code> restores every backup without asking and creates the profile folder if Edge does not have
+  it yet. <b>Target user empty</b>: the user of the first sign-in – if phase 2 runs as SYSTEM, the signed-in user is determined.
+  <b>With a target user</b>: their profile has to exist already (the account has signed in once); this needs administrator
+  rights. Suitable when tabs and session should be there right away; whether the extension data survives depends on the sync
+  later installing exactly these extensions.</dd>
+</dl>
+
+<h3>Notes</h3>
+<ul>
+  <li><b>.7z on the target computer</b> – three ways, searched in this order:
+    <ol>
+      <li><b>Ship 7-Zip</b>: choose <code>7zr.exe</code> (standalone, .7z only) or <code>7za.exe</code> from "7-Zip Extra" on
+      <a href="https://www.7-zip.org/download.html" target="_blank" rel="noopener">7-zip.org</a> – it is placed next to the script
+      (and copied to ProgramData along with it in shortcut mode). Works without installation and without a network.
+      <code>7z.exe</code> alone is not enough, it needs <code>7z.dll</code>.</li>
+      <li><b>Installed 7-Zip</b>: when a <code>.7z</code> is added, the generator puts <code>7zip.7zip</code> into the
+      <a data-help="apps">applications</a> automatically unless 7-Zip is shipped; the applications run in phase 2 before this module.</li>
+      <li>As a fallback the Windows <code>tar.exe</code>.</li>
+    </ol>
+  By hand, <code>-SevenZipPath &lt;path to 7z.exe&gt;</code> works too – as with the backup script of the original.</li>
+  <li>Before overwriting, the script saves the previous state to <code>%TEMP%\\EdgeRestore_Safety_&lt;timestamp&gt;</code>.</li>
+  <li>A backup deliberately contains no cookies and passwords: their key is bound to user and computer via DPAPI.
+  <i>Secure Preferences</i> are left alone; Edge may therefore reset individual protected settings (home page and the like).</li>
+  <li>If the tabs do not come back by themselves: Edge settings → <i>Start, home, and new tabs</i> →
+  <i>Open tabs from the previous session</i>.</li>
+  <li>Do not combine with the tweak "Edge: prohibit signing in to the browser" – without an account the extensions do not sync.
+  A good match: "Edge: hide the first-run experience".</li>
+  <li>The script <code>EdgeBackup\\Restore-EdgeProfile.ps1</code> can also be started by hand, e.g. with
+  <code>-Archive &lt;file&gt; -ProfileName "Profile 1"</code>.</li>
+  <li><b>Remember sources (Chrome, Edge):</b> as with the profiles, the browser re-attaches the backups when the project is loaded.</li>
 </ul>`
     },
 

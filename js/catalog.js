@@ -40,6 +40,29 @@
       reg: [
         { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel', name: '{20D04FE0-3AEA-1069-A2D8-08002B30309D}', type: 'DWord', value: 0 },
         { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel', name: '{59031a47-3f72-44a7-89c5-5595fe6b30ee}', type: 'DWord', value: 0 }] },
+    /*  Ab hier bis zum Ende der Kategorie: aus dem Tweak-Katalog von FluentCleaner
+        (builtbybel/FluentCleaner, Plugins/Tweaks/WinRules.ini) uebernommen. */
+    { id: 'navGallery', cat: 'Explorer', label: '„Katalog“ im Navigationsbereich ausblenden',
+      reg: [{ scope: 'user', path: 'Software\\Classes\\CLSID\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}', name: 'System.IsPinnedToNameSpaceTree', type: 'DWord', value: 0 }] },
+    { id: 'navHome', cat: 'Explorer', label: '„Start“ im Navigationsbereich ausblenden',
+      reg: [{ scope: 'user', path: 'Software\\Classes\\CLSID\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}', name: 'System.IsPinnedToNameSpaceTree', type: 'DWord', value: 0 }] },
+    { id: 'navOneDrive', cat: 'Explorer', label: 'OneDrive im Navigationsbereich ausblenden',
+      reg: [{ scope: 'user', path: 'Software\\Classes\\CLSID\\{018D5C66-4533-4307-9B53-224DE2ED1FE6}', name: 'System.IsPinnedToNameSpaceTree', type: 'DWord', value: 0 }] },
+    { id: 'syncAds', cat: 'Explorer', label: 'Hinweise von Synchronisierungsanbietern (OneDrive-Werbung) ausblenden',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'ShowSyncProviderNotifications', type: 'DWord', value: 0 }] },
+    { id: 'dupDrives', cat: 'Explorer', label: 'Wechseldatenträger nicht doppelt anzeigen',
+      desc: 'USB-Laufwerke erscheinen nur noch unter „Dieser PC“, nicht zusätzlich als eigener Eintrag',
+      ps: [
+        "foreach ($k in @('SOFTWARE', 'SOFTWARE\\WOW6432Node')) {",
+        "    Remove-Item -LiteralPath ('Registry::HKEY_LOCAL_MACHINE\\' + $k + '\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\DelegateFolders\\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}') -Recurse -Force -ErrorAction SilentlyContinue",
+        '}'].join('\n') },
+    { id: 'ctxGiveAccess', cat: 'Explorer', label: '„Zugriff gewähren auf“ aus dem Kontextmenü entfernen',
+      ps: [
+        "foreach ($k in @('*', 'Directory', 'Directory\\Background', 'Drive', 'LibraryFolder\\background', 'UserLibraryFolder')) {",
+        "    Remove-Item -LiteralPath ('Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\' + $k + '\\shellex\\ContextMenuHandlers\\Sharing') -Recurse -Force -ErrorAction SilentlyContinue",
+        '}'].join('\n') },
+    { id: 'ctxLibrary', cat: 'Explorer', label: '„In Bibliothek aufnehmen“ aus dem Kontextmenü entfernen',
+      ps: "Remove-Item -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\Folder\\ShellEx\\ContextMenuHandlers\\Library Location' -Recurse -Force -ErrorAction SilentlyContinue" },
 
     /* ---------- Taskleiste ---------- */
     { id: 'taskbarLeft', cat: 'Taskleiste', label: 'Taskleiste linksbündig ausrichten',
@@ -61,6 +84,18 @@
       reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings', name: 'TaskbarEndTask', type: 'DWord', value: 1 }] },
     { id: 'clockSeconds', cat: 'Taskleiste', label: 'Sekunden in der Uhr anzeigen',
       reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'ShowSecondsInSystemClock', type: 'DWord', value: 1 }] },
+    { id: 'taskView', cat: 'Taskleiste', label: 'Schaltfläche „Aktive Anwendungen“ (Task View) ausblenden',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'ShowTaskViewButton', type: 'DWord', value: 0 }] },
+    { id: 'lastActiveClick', cat: 'Taskleiste', label: 'Klick auf gruppiertes Symbol öffnet das zuletzt aktive Fenster',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'LastActiveClick', type: 'DWord', value: 1 }] },
+    { id: 'startMorePins', cat: 'Taskleiste', label: 'Startmenü: Layout „Mehr angeheftete Elemente“',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'Start_Layout', type: 'DWord', value: 1 }] },
+    { id: 'startIris', cat: 'Taskleiste', label: 'Startmenü: Empfehlungen für Tipps und Apps aus',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'Start_IrisRecommendations', type: 'DWord', value: 0 }] },
+    { id: 'startCompanion', cat: 'Taskleiste', label: 'Startmenü: Smartphone-Bereich ausblenden',
+      reg: [
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Start', name: 'RightCompanionToggledOpen', type: 'DWord', value: 0 },
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Start\\Companions\\Microsoft.YourPhone_8wekyb3d8bbwe', name: 'IsEnabled', type: 'DWord', value: 0 }] },
 
     /* ---------- Datenschutz ---------- */
     { id: 'telemetry', cat: 'Datenschutz', label: 'Telemetrie auf Minimum setzen', desc: 'AllowTelemetry = 0 (Security)',
@@ -80,17 +115,102 @@
     { id: 'bingSearch', cat: 'Datenschutz', label: 'Bing-/Websuche im Startmenü deaktivieren',
       reg: [
         { scope: 'user', path: 'Software\\Policies\\Microsoft\\Windows\\Explorer', name: 'DisableSearchBoxSuggestions', type: 'DWord', value: 1 },
-        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search', name: 'DisableWebSearch', type: 'DWord', value: 1 }] },
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search', name: 'DisableWebSearch', type: 'DWord', value: 1 },
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Search', name: 'BingSearchEnabled', type: 'DWord', value: 0 }] },
     { id: 'cortana', cat: 'Datenschutz', label: 'Cortana deaktivieren',
       reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search', name: 'AllowCortana', type: 'DWord', value: 0 }] },
-    { id: 'copilotOff', cat: 'Datenschutz', label: 'Windows Copilot per Richtlinie abschalten',
-      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot', name: 'TurnOffWindowsCopilot', type: 'DWord', value: 1 }] },
-    { id: 'recall', cat: 'Datenschutz', label: 'Recall (KI-Rückblick) deaktivieren',
-      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'DisableAIDataAnalysis', type: 'DWord', value: 1 }] },
     { id: 'lockscreenTips', cat: 'Datenschutz', label: 'Sperrbildschirm-Tipps und Spotlight aus',
       reg: [
         { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', name: 'RotatingLockScreenOverlayEnabled', type: 'DWord', value: 0 },
-        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', name: 'SubscribedContent-338387Enabled', type: 'DWord', value: 0 }] },
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', name: 'SubscribedContent-338387Enabled', type: 'DWord', value: 0 },
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', name: 'RotatingLockScreenEnabled', type: 'DWord', value: 0 }] },
+    /*  Ab hier bis zum Ende der Kategorie Edge: aus FluentCleaner uebernommen
+        (siehe Explorer). Die SubscribedContent-Nummern sind die Schalter unter
+        Einstellungen > Datenschutz > Allgemein bzw. Benachrichtigungen. */
+    { id: 'settingsAds', cat: 'Datenschutz', label: 'Vorgeschlagene Inhalte in der Einstellungen-App aus',
+      reg: ['338393', '353694', '353696'].map((n) => (
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', name: 'SubscribedContent-' + n + 'Enabled', type: 'DWord', value: 0 })) },
+    { id: 'tipsSuggestions', cat: 'Datenschutz', label: 'Tipps und Vorschläge zu Windows aus',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', name: 'SubscribedContent-338389Enabled', type: 'DWord', value: 0 }] },
+    { id: 'welcomeExp', cat: 'Datenschutz', label: 'Willkommensseite nach Updates aus',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', name: 'SubscribedContent-310093Enabled', type: 'DWord', value: 0 }] },
+    { id: 'finishSetup', cat: 'Datenschutz', label: '„Einrichtung des Geräts abschließen“ nicht mehr anbieten',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement', name: 'ScoobeSystemSettingEnabled', type: 'DWord', value: 0 }] },
+    { id: 'tailoredExp', cat: 'Datenschutz', label: 'Maßgeschneiderte Erfahrungen mit Diagnosedaten aus',
+      reg: [
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Privacy', name: 'TailoredExperiencesWithDiagnosticDataEnabled', type: 'DWord', value: 0 },
+        { scope: 'user', path: 'Software\\Policies\\Microsoft\\Windows\\CloudContent', name: 'DisableTailoredExperiencesWithDiagnosticData', type: 'DWord', value: 1 },
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent', name: 'DisableTailoredExperiencesWithDiagnosticData', type: 'DWord', value: 1 }] },
+    { id: 'activityHistory', cat: 'Datenschutz', label: 'Aktivitätsverlauf nicht veröffentlichen',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\System', name: 'PublishUserActivities', type: 'DWord', value: 0 }] },
+    { id: 'onlineSpeech', cat: 'Datenschutz', label: 'Online-Spracherkennung und Eingabe-Personalisierung aus',
+      reg: [
+        { scope: 'user', path: 'Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy', name: 'HasAccepted', type: 'DWord', value: 0 },
+        { scope: 'user', path: 'Software\\Policies\\Microsoft\\InputPersonalization', name: 'AllowInputPersonalization', type: 'DWord', value: 0 },
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\InputPersonalization', name: 'AllowInputPersonalization', type: 'DWord', value: 0 }] },
+    { id: 'findMyDevice', cat: 'Datenschutz', label: '„Mein Gerät suchen“ deaktivieren',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\FindMyDevice', name: 'AllowFindMyDevice', type: 'DWord', value: 0 }] },
+
+    /* ---------- KI ---------- */
+    { id: 'copilotOff', cat: 'KI', label: 'Windows Copilot per Richtlinie abschalten',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot', name: 'TurnOffWindowsCopilot', type: 'DWord', value: 1 }] },
+    { id: 'recall', cat: 'KI', label: 'Recall (KI-Rückblick) deaktivieren',
+      desc: 'Mit AllowRecallEnablement = 0 entfernt Windows die Recall-Komponente beim nächsten Neustart',
+      reg: [
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'DisableAIDataAnalysis', type: 'DWord', value: 1 },
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'AllowRecallEnablement', type: 'DWord', value: 0 }] },
+    { id: 'clickToDo', cat: 'KI', label: '„Click to Do“ deaktivieren',
+      reg: [{ scope: 'user', path: 'Software\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'DisableClickToDo', type: 'DWord', value: 1 }] },
+    { id: 'notepadAI', cat: 'KI', label: 'Editor (Notepad): KI-Funktionen abschalten',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\WindowsNotepad', name: 'DisableAIFeatures', type: 'DWord', value: 1 }] },
+    { id: 'paintAI', cat: 'KI', label: 'Paint: KI-Funktionen abschalten',
+      desc: 'Cocreator, Bildgenerator, generatives Füllen und Löschen, Hintergrund entfernen',
+      reg: ['DisableCocreator', 'DisableImageCreator', 'DisableGenerativeFill', 'DisableGenerativeErase', 'DisableRemoveBackground'].map((n) => (
+        { scope: 'machine', path: 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint', name: n, type: 'DWord', value: 1 })) },
+    { id: 'edgeAI', cat: 'KI', label: 'Edge: Copilot- und KI-Funktionen abschalten',
+      desc: 'Seitenkontext für Copilot, Copilot-Symbol, KI-Verlaufssuche, Schreibhilfe, Copilot auf der neuen Registerkarte, lokales KI-Modell',
+      reg: [['CopilotPageContext', 0], ['CopilotCDPPageContext', 0], ['EdgeEntraCopilotPageContext', 0], ['Microsoft365CopilotChatIconEnabled', 0],
+        ['EdgeHistoryAISearchEnabled', 0], ['ComposeInlineEnabled', 0], ['NewTabPageBingChatEnabled', 0], ['GenAILocalFoundationalModelSettings', 1]].map(([n, v]) => (
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: n, type: 'DWord', value: v })) },
+    { id: 'chromeAI', cat: 'KI', label: 'Chrome: Gemini- und KI-Funktionen abschalten',
+      desc: 'Richtlinien für Google Chrome – wirkungslos, solange Chrome nicht installiert ist',
+      reg: [['GeminiSettings', 1], ['GeminiSparkSettings', 1], ['AIModeSetting', 1], ['GenAILocalFoundationalModelSettings', 1],
+        ['ChromeSuggestionsSettings', 1], ['SearchContentSharingSettings', 1], ['SmartTabSharingSettings', 1], ['ThirdPartyAiChatSettings', 1],
+        ['HelpMeWriteSettings', 2], ['HistorySearchSettings', 2], ['AutofillPredictionSettings', 2], ['CreateThemesSettings', 2],
+        ['DevToolsGenAiSettings', 2], ['FindAndFillWithGeminiSettings', 2], ['TabCompareSettings', 2], ['VoiceTypingSettings', 2]].map(([n, v]) => (
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Google\\Chrome', name: n, type: 'DWord', value: v })) },
+
+    /* ---------- Edge (Richtlinien) ---------- */
+    /*  Frueher ein Tweak "edgePolicies" - loadProject() ersetzt ihn durch beide. */
+    { id: 'edgeFirstRun', cat: 'Edge', label: 'Edge: Erststart-Assistent ausblenden',
+      desc: 'Überspringt die Begrüßungs- und Einrichtungsdialoge beim ersten Start von Edge, samt der Frage nach personalisierter Werbung',
+      reg: [
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'HideFirstRunExperience', type: 'DWord', value: 1 },
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'PersonalizationReportingEnabled', type: 'DWord', value: 0 }] },
+    { id: 'edgeStartupBoost', cat: 'Edge', label: 'Edge: Startup-Boost und Hintergrundmodus aus',
+      desc: 'Edge läuft nicht mehr ständig im Hintergrund. Als empfohlene Richtlinie gesetzt – in den Edge-Einstellungen wieder einschaltbar',
+      reg: [
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge\\Recommended', name: 'StartupBoostEnabled', type: 'DWord', value: 0 },
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge\\Recommended', name: 'BackgroundModeEnabled', type: 'DWord', value: 0 }] },
+    { id: 'edgeDefaultPrompt', cat: 'Edge', label: 'Edge: nicht nach dem Standardbrowser fragen',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'DefaultBrowserSettingEnabled', type: 'DWord', value: 0 }] },
+    { id: 'edgeImport', cat: 'Edge', label: 'Edge: Browserdaten nicht bei jedem Start importieren',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'ImportOnEachLaunch', type: 'DWord', value: 0 }] },
+    { id: 'edgeNewTab', cat: 'Edge', label: 'Edge: neue Registerkarte ohne vorgegebene Seiten und Schnelllinks',
+      reg: [
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'NewTabPageHideDefaultTopSites', type: 'DWord', value: 1 },
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'NewTabPageQuickLinksEnabled', type: 'DWord', value: 0 }] },
+    { id: 'edgeShopping', cat: 'Edge', label: 'Edge: Shopping-Assistent aus',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'EdgeShoppingAssistantEnabled', type: 'DWord', value: 0 }] },
+    { id: 'edgeSidebar', cat: 'Edge', label: 'Edge: Seitenleiste ausblenden',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'HubsSidebarEnabled', type: 'DWord', value: 0 }] },
+    { id: 'edgeCollections', cat: 'Edge', label: 'Edge: Sammlungen aus',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'EdgeCollectionsEnabled', type: 'DWord', value: 0 }] },
+    { id: 'edgeFeedback', cat: 'Edge', label: 'Edge: Feedback-Funktion aus',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'UserFeedbackAllowed', type: 'DWord', value: 0 }] },
+    { id: 'edgeSignin', cat: 'Edge', label: 'Edge: Anmeldung im Browser verbieten',
+      desc: 'Ohne Anmeldung gibt es keine Konto-Synchronisierung – nicht zusammen mit Edge-Profil-Backups verwenden',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'BrowserSignin', type: 'DWord', value: 0 }] },
 
     /* ---------- System ---------- */
     { id: 'longPaths', cat: 'System', label: 'Lange Pfade (>260 Zeichen) aktivieren',
@@ -130,21 +250,6 @@
     { id: 'uacSecureDesktop', cat: 'System', label: 'UAC ohne abgedunkelten Desktop',
       desc: 'Schutzstufe bleibt aktiv, nur der sichere Desktop entfällt',
       reg: [{ scope: 'machine', path: 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System', name: 'PromptOnSecureDesktop', type: 'DWord', value: 0 }] },
-    { id: 'noDriversWU', cat: 'System', label: 'Keine Treiber über Windows Update',
-      reg: [
-        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate', name: 'ExcludeWUDriversInQualityUpdate', type: 'DWord', value: 1 },
-        { scope: 'machine', path: 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\DriverSearching', name: 'SearchOrderConfig', type: 'DWord', value: 0 }] },
-    /*  Frueher ein Tweak "edgePolicies" - loadProject() ersetzt ihn durch beide. */
-    { id: 'edgeFirstRun', cat: 'System', label: 'Edge: Erststart-Assistent ausblenden',
-      desc: 'Überspringt die Begrüßungs- und Einrichtungsdialoge beim ersten Start von Edge, samt der Frage nach personalisierter Werbung',
-      reg: [
-        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'HideFirstRunExperience', type: 'DWord', value: 1 },
-        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'PersonalizationReportingEnabled', type: 'DWord', value: 0 }] },
-    { id: 'edgeStartupBoost', cat: 'System', label: 'Edge: Startup-Boost und Hintergrundmodus aus',
-      desc: 'Edge läuft nicht mehr ständig im Hintergrund. Als empfohlene Richtlinie gesetzt – in den Edge-Einstellungen wieder einschaltbar',
-      reg: [
-        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge\\Recommended', name: 'StartupBoostEnabled', type: 'DWord', value: 0 },
-        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge\\Recommended', name: 'BackgroundModeEnabled', type: 'DWord', value: 0 }] },
     { id: 'fixDisplayName', cat: 'System', label: 'Anzeigename des Benutzerkontos berichtigen',
       desc: 'Setzt den vollständigen Namen auf den Kontonamen, wenn dort ein Platzhalter wie „USER“ steht. Windows holt das meist von selbst nach – nur für Fälle, in denen der Platzhalter bleibt.',
       deferPs: true, deferReason: 'account', timeout: 60,
@@ -163,6 +268,47 @@
       ps: [
         'Remove-ItemProperty -Path "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "OneDriveSetup" -ErrorAction SilentlyContinue',
         'Set-RegValue -Scope Machine -Path "SOFTWARE\\Policies\\Microsoft\\OneDrive" -Name "DisableFileSyncNGSC" -Type DWord -Value 1'].join('\n') },
+    /*  Ab hier bis zum Ende der Kategorie Windows Update: aus FluentCleaner uebernommen. */
+    { id: 'noDeviceEncryption', cat: 'System', label: 'Automatische Geräteverschlüsselung (BitLocker) verhindern',
+      desc: 'Windows verschlüsselt das Systemlaufwerk nicht mehr von selbst, sobald sich ein Microsoft-Konto anmeldet. Muss vor der ersten Anmeldung gesetzt sein – also Phase 1',
+      reg: [{ scope: 'machine', path: 'SYSTEM\\CurrentControlSet\\Control\\BitLocker', name: 'PreventDeviceEncryption', type: 'DWord', value: 1 }] },
+    { id: 'bsodDetails', cat: 'System', label: 'Bluescreen mit Fehlerdetails statt Smiley',
+      reg: [
+        { scope: 'machine', path: 'SYSTEM\\CurrentControlSet\\Control\\CrashControl', name: 'DisplayParameters', type: 'DWord', value: 1 },
+        { scope: 'machine', path: 'SYSTEM\\CurrentControlSet\\Control\\CrashControl', name: 'DisableEmoticon', type: 'DWord', value: 1 }] },
+    { id: 'verboseStatus', cat: 'System', label: 'Ausführliche Statusmeldungen beim Starten und Anmelden',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System', name: 'VerboseStatus', type: 'DWord', value: 1 }] },
+    { id: 'mouseAccel', cat: 'System', label: 'Mausbeschleunigung („Zeigerbeschleunigung verbessern“) aus',
+      reg: ['MouseSpeed', 'MouseThreshold1', 'MouseThreshold2'].map((n) => (
+        { scope: 'user', path: 'Control Panel\\Mouse', name: n, type: 'String', value: '0' })) },
+    { id: 'stickyKeys', cat: 'System', label: 'Einrastfunktion nicht per fünfmal Umschalt auslösen',
+      reg: [{ scope: 'user', path: 'Control Panel\\Accessibility\\StickyKeys', name: 'Flags', type: 'String', value: '506' }] },
+    { id: 'transparencyOff', cat: 'System', label: 'Transparenzeffekte aus',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', name: 'EnableTransparency', type: 'DWord', value: 0 }] },
+    { id: 'gameDvr', cat: 'System', label: 'Spieleaufzeichnung (Game DVR) aus',
+      reg: [
+        { scope: 'user', path: 'System\\GameConfigStore', name: 'GameDVR_Enabled', type: 'DWord', value: 0 },
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR', name: 'AppCaptureEnabled', type: 'DWord', value: 0 },
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR', name: 'AllowGameDVR', type: 'DWord', value: 0 }] },
+
+    /* ---------- Windows Update ---------- */
+    { id: 'noDriversWU', cat: 'Windows Update', label: 'Keine Treiber über Windows Update',
+      reg: [
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate', name: 'ExcludeWUDriversInQualityUpdate', type: 'DWord', value: 1 },
+        { scope: 'machine', path: 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\DriverSearching', name: 'SearchOrderConfig', type: 'DWord', value: 0 }] },
+    { id: 'wuNoRebootSignedIn', cat: 'Windows Update', label: 'Kein automatischer Neustart, solange jemand angemeldet ist',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU', name: 'NoAutoRebootWithLoggedOnUsers', type: 'DWord', value: 1 }] },
+    { id: 'wuAskInstall', cat: 'Windows Update', label: 'Updates herunterladen, Installation erst nach Nachfrage',
+      desc: 'Richtlinie „Automatische Updates konfigurieren“ = 3',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU', name: 'AUOptions', type: 'DWord', value: 3 }] },
+    { id: 'wuNotEarly', cat: 'Windows Update', label: 'Neue Funktionen nicht vorab erhalten',
+      desc: 'Schaltet „Die neuesten Updates erhalten, sobald sie verfügbar sind“ aus',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings', name: 'IsContinuousInnovationOptedIn', type: 'DWord', value: 0 }] },
+    { id: 'doHttpOnly', cat: 'Windows Update', label: 'Übermittlungsoptimierung: nur von Microsoft herunterladen',
+      desc: 'Kein Austausch mit anderen PCs, auch nicht im lokalen Netz (DODownloadMode = 0)',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization', name: 'DODownloadMode', type: 'DWord', value: 0 }] },
+    { id: 'deviceMetadata', cat: 'Windows Update', label: 'Gerätesymbole und -infos nicht aus dem Internet laden',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Device Metadata', name: 'PreventDeviceMetadataFromNetwork', type: 'DWord', value: 1 }] },
 
     /* ---------- Netzwerk / Remote ---------- */
     { id: 'rdpOn', cat: 'Netzwerk', label: 'Remotedesktop aktivieren (inkl. Firewallregel)',

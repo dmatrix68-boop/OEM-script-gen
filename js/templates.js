@@ -638,6 +638,24 @@ function Invoke-OemProcess {
     return (p.name || 'Profil').replace(/[^\w.-]+/g, '_').replace(/\.pkprofile$/i, '') + '.pkprofile';
   }
 
+  /* ---------- Edge-Profil-Backups (edge-profile-backup) ---------- */
+
+  function activeEdgeBackups(st) {
+    return st.edge && st.edge.enabled ? (st.edge.items || []).filter((b) => b.enabled) : [];
+  }
+  /* Dateiname auf dem Medium: Endung bleibt, Sonderzeichen werden zu _ */
+  function edgeBackupFile(b) {
+    const n = String(b.name || 'EdgeBackup.zip');
+    const ext = /\.7z$/i.test(n) ? '.7z' : '.zip';
+    return n.replace(/\.(7z|zip)$/i, '').replace(/[^\w.() -]+/g, '_').trim() + ext;
+  }
+  function edgeSevenZipName(st) {
+    return /^7za\.exe$/i.test(st.edge.exeName || '') ? '7za.exe' : '7zr.exe';
+  }
+  function edgeTargetProfile(b) {
+    return String(b.profile || '').trim() || 'Default';
+  }
+
   function moduleList(st, phase) {
     const mods = [];
     if (st.drivers && st.drivers.enabled && st.drivers.phase === phase &&
@@ -657,6 +675,9 @@ function Invoke-OemProcess {
         Phase 2 wendet die Profile nach den Installationen auf die Benutzer an. */
     if (phase === 'setup' && profilesPhase1(st).length) mods.push(['Restore-Profile-P1.ps1', 'Windows-Einstellungen aus Profilen']);
     if (phase === 'firstlogon' && activeProfiles(st).length) mods.push(['Restore-Profile.ps1', 'Profile (Win-ProfileKit)']);
+    /*  Edge-Backups: immer Phase 2 - erst dann gibt es einen Benutzer. Entweder
+        gleich zurueckspielen oder nur eine Verknuepfung fuer spaeter anlegen. */
+    if (phase === 'firstlogon' && activeEdgeBackups(st).length) mods.push(['Restore-EdgeBackup.ps1', 'Edge-Profil-Backups']);
     if (st.custom.psEnabled && st.custom.psPhase === phase && st.custom.ps.trim()) mods.push(['Invoke-Custom.ps1', 'Eigene PowerShell-Befehle']);
     return mods;
   }
@@ -842,6 +863,9 @@ function New-OemReport {
     if (st.drivers && st.drivers.enabled) sec('Treiber', st.drivers.items.filter((d) => d.enabled).map((d) => d.name));
     sec('Eigene Dateien', st.files.items.filter((f) => f.enabled).map((f) => f.target + (f.run ? ' (ausgeführt)' : '')));
     sec('Profile (Win-ProfileKit)', activeProfiles(st).map((p) => profileFile(p) + (p.user ? ' für ' + p.user : '')));
+    sec(st.edge && st.edge.mode === 'firstlogon' ? 'Edge-Profil-Backups (zurückgespielt)' : 'Edge-Profil-Backups (Verknüpfung auf dem Desktop)',
+      activeEdgeBackups(st).map((b) => edgeBackupFile(b) + ' → ' + edgeTargetProfile(b) +
+        (st.edge.mode === 'firstlogon' && b.user ? ' für ' + b.user : '')));
     return out;
   }
 
@@ -3188,6 +3212,382 @@ if ($fehler.Count -gt 0) { throw ('Nicht angewendet: ' + ($fehler -join ', ')) }
     return s;
   }
 
+  /* ---------- EdgeBackup/Restore-EdgeProfile.ps1 ---------- */
+
+  /*  Eigenstaendiges Skript (ohne OEM-Common.ps1) nach dem Vorbild von
+      Restore-EdgeProfile.ps1 aus github.com/dmatrix68-boop/edge-profile-backup.
+      Das Modul ruft es mit -Force -NoPause auf; per Verknuepfung laeuft es im
+      Dialog (Auswahl, Rueckfragen, Pause am Ende). Fehler: im Dialog Meldung
+      und Exitcode 1, mit -NoPause eine Ausnahme fuer den Aufrufer.
+      Alle nativen Aufrufe mit ErrorActionPreference Continue - in Windows
+      PowerShell 5.1 wuerde Text auf stderr sonst bei Stop zur Ausnahme. */
+  const EDGE_RESTORE_SCRIPT = `
+[CmdletBinding()]
+param(
+    [string]$Archive,
+    [Alias('Profile')][string]$ProfileName,
+    [string]$LocalAppData = $env:LOCALAPPDATA,
+    [string]$SevenZipPath,
+    [switch]$Force,
+    [switch]$NoPause
+)
+
+$ErrorActionPreference = 'Stop'
+$here = $PSScriptRoot
+
+function Write-Msg {
+    param([string]$Text, [string]$Level = 'INFO')
+    $color = switch ($Level) { 'WARN' { 'Yellow' } 'FEHLER' { 'Red' } 'OK' { 'Green' } default { 'Gray' } }
+    Write-Host ('[{0}] {1,-6} {2}' -f (Get-Date -Format 'HH:mm:ss'), $Level, $Text) -ForegroundColor $color
+}
+
+function Invoke-Native {
+    param([string]$File, [string[]]$Arguments)
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $File @Arguments 2>&1 | Out-Null
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $old
+    }
+}
+
+<#  7-Zip: -SevenZipPath, sonst ein mitgeliefertes 7za.exe/7zr.exe neben diesem
+    Skript (eigenstaendig, ohne Installation), sonst ein installiertes 7-Zip. #>
+function Get-SevenZip {
+    if ($SevenZipPath) {
+        if (Test-Path -LiteralPath $SevenZipPath) { return $SevenZipPath }
+        throw ('7-Zip nicht gefunden: ' + $SevenZipPath)
+    }
+    foreach ($n in @('7za.exe', '7zr.exe', '7z.exe')) {
+        $p = Join-Path $here $n
+        if (Test-Path -LiteralPath $p) { return $p }
+    }
+    foreach ($c in @('7z.exe', '7z')) {
+        $cmd = Get-Command $c -ErrorAction SilentlyContinue
+        if ($cmd) { return $cmd.Source }
+    }
+    foreach ($p in @(
+        (Join-Path $env:ProgramFiles '7-Zip\\7z.exe'),
+        (Join-Path \${env:ProgramFiles(x86)} '7-Zip\\7z.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\\7-Zip\\7z.exe')
+    )) {
+        if ($p -and (Test-Path -LiteralPath $p)) { return $p }
+    }
+    return $null
+}
+
+function Copy-Tree {
+    param([string]$From, [string]$To)
+    $rc = Invoke-Native (Join-Path $env:SystemRoot 'System32\\robocopy.exe') @($From, $To, '/E', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
+    if ($rc -ge 8) { Write-Msg ('robocopy-Fehler {0}: {1}' -f $rc, $From) 'WARN' }
+}
+
+function Restore-EdgeBackup {
+    <# --- Backup bestimmen: Parameter, backups.json oder alle Archive hier --- #>
+    $list = @()
+    if ($Archive) {
+        $list = @([pscustomobject]@{ File = $Archive; Profile = $ProfileName; Label = (Split-Path -Leaf $Archive) })
+    } else {
+        $index = Join-Path $here 'backups.json'
+        if (Test-Path -LiteralPath $index) {
+            <# Erst in eine Variable: in 5.1 kaeme ein Array sonst als EIN Objekt #>
+            $parsed = Get-Content -LiteralPath $index -Raw -Encoding UTF8 | ConvertFrom-Json
+            $list = @($parsed | ForEach-Object { $_ })
+            foreach ($e in $list) {
+                if (-not [IO.Path]::IsPathRooted([string]$e.File)) { $e.File = Join-Path $here ([string]$e.File) }
+            }
+        } else {
+            $list = @(Get-ChildItem -LiteralPath $here -File |
+                Where-Object { $_.Extension -in '.zip', '.7z' } |
+                Sort-Object LastWriteTime -Descending |
+                ForEach-Object { [pscustomobject]@{ File = $_.FullName; Profile = ''; Label = $_.Name } })
+        }
+    }
+    $list = @($list | Where-Object { $_ -and (Test-Path -LiteralPath ([string]$_.File)) })
+    if ($list.Count -eq 0) { throw 'Kein Edge-Backup (.zip/.7z) gefunden.' }
+
+    $pick = $list[0]
+    if ($list.Count -gt 1) {
+        if ($Force) { throw 'Mehrere Backups vorhanden - eines mit -Archive angeben.' }
+        Write-Host ''
+        for ($i = 0; $i -lt $list.Count; $i++) { Write-Host ('  [{0}] {1}' -f ($i + 1), $list[$i].Label) }
+        $answer = Read-Host '  Welches Backup zurueckspielen? (Nummer)'
+        $n = 0
+        if (-not [int]::TryParse([string]$answer, [ref]$n) -or $n -lt 1 -or $n -gt $list.Count) { throw 'Abgebrochen.' }
+        $pick = $list[$n - 1]
+    }
+    $file = [string]$pick.File
+    $target = if ($ProfileName) { $ProfileName } elseif ($pick.Profile) { [string]$pick.Profile } else { 'Default' }
+    Write-Msg ('Backup      : ' + $file)
+
+    <# --- Zielprofil --- #>
+    if (-not $LocalAppData) { throw 'LOCALAPPDATA ist unbekannt.' }
+    $profilePath = Join-Path (Join-Path $LocalAppData 'Microsoft\\Edge\\User Data') $target
+    Write-Msg ('Zielprofil  : ' + $profilePath)
+    if (-not (Test-Path -LiteralPath $profilePath)) {
+        if (-not $Force) {
+            throw ('Zielprofil nicht gefunden: ' + $profilePath + ' - Edge einmal starten und im Konto anmelden, dann erneut versuchen.')
+        }
+        New-Item -ItemType Directory -Path $profilePath -Force | Out-Null
+        Write-Msg 'Profilordner angelegt - Edge hat das Profil noch nicht benutzt.'
+    }
+
+    if (-not $Force) {
+        Write-Host ''
+        Write-Host '  Extension-Einstellungen, Tabs und Sitzung werden in dieses Profil geschrieben;' -ForegroundColor Yellow
+        Write-Host '  gleichnamige Dateien werden ueberschrieben (vorher wird eine Sicherheitskopie angelegt).' -ForegroundColor Yellow
+        Write-Host '  Voraussetzung: im Edge-Konto angemeldet und die Erweiterungen sind schon installiert.' -ForegroundColor Yellow
+        $answer = Read-Host '  Fortfahren? (j/N)'
+        if (@('j', 'J', 'y', 'Y') -notcontains $answer) { Write-Msg 'Abgebrochen.'; return }
+    }
+
+    <# --- Edge muss geschlossen sein --- #>
+    $edge = @(Get-Process -Name 'msedge' -ErrorAction SilentlyContinue)
+    if ($edge.Count -gt 0) {
+        if (-not $Force) {
+            $answer = Read-Host '  Edge laeuft und wird jetzt beendet. Fortfahren? (j/N)'
+            if (@('j', 'J', 'y', 'Y') -notcontains $answer) { Write-Msg 'Abgebrochen.'; return }
+        }
+        Write-Msg 'Beende Edge ...' 'WARN'
+        $edge | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 3
+    }
+
+    <# --- Entpacken --- #>
+    $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('EdgeRestore_' + $stamp)
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+    try {
+        if ([IO.Path]::GetExtension($file) -ieq '.7z') {
+            $sevenZip = Get-SevenZip
+            $rc = -1
+            if ($sevenZip) {
+                Write-Msg ('7-Zip       : ' + $sevenZip)
+                $rc = Invoke-Native $sevenZip @('x', '-y', ('-o' + $work), '--', $file)
+            } else {
+                <# Ohne 7-Zip: tar.exe aus Windows - neuere Builds lesen auch .7z #>
+                $tar = Join-Path $env:SystemRoot 'System32\\tar.exe'
+                if (Test-Path -LiteralPath $tar) { $rc = Invoke-Native $tar @('-xf', $file, '-C', $work) }
+            }
+            if ($rc -ne 0) {
+                throw ('Das .7z-Archiv liess sich nicht entpacken (Code ' + $rc + '). 7-Zip installieren (winget install 7zip.7zip), 7zr.exe neben dieses Skript legen oder -SevenZipPath angeben.')
+            }
+        } else {
+            Expand-Archive -LiteralPath $file -DestinationPath $work -Force
+        }
+
+        $manifest = $null
+        $manifestFile = Join-Path $work 'backup-manifest.json'
+        if (Test-Path -LiteralPath $manifestFile) {
+            try { $manifest = Get-Content -LiteralPath $manifestFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $manifest = $null }
+        }
+        $src = $null
+        if ($manifest -and $manifest.Profile) {
+            $candidate = Join-Path $work ([string]$manifest.Profile)
+            if (Test-Path -LiteralPath $candidate) { $src = $candidate }
+        }
+        if (-not $src) { $src = @(Get-ChildItem -LiteralPath $work -Directory | Select-Object -ExpandProperty FullName)[0] }
+        if (-not $src) { throw 'Im Archiv sind keine Profildaten.' }
+        if ($manifest) {
+            Write-Msg ('Gesichert   : {0}\\{1}, Profil {2}, Edge {3}, {4}' -f $manifest.Computer, $manifest.User, $manifest.Profile, $manifest.EdgeVersion, $manifest.CreatedUtc)
+        }
+
+        <# --- Sicherheitskopie und Zurueckspielen --- #>
+        $safety = Join-Path ([IO.Path]::GetTempPath()) ('EdgeRestore_Safety_' + $stamp)
+        New-Item -ItemType Directory -Path $safety -Force | Out-Null
+        $count = 0
+        foreach ($item in @(Get-ChildItem -LiteralPath $src -Force)) {
+            $dest = Join-Path $profilePath $item.Name
+            if (Test-Path -LiteralPath $dest) {
+                $keep = Join-Path $safety $item.Name
+                if ($item.PSIsContainer) { Copy-Tree $dest $keep }
+                else { Copy-Item -LiteralPath $dest -Destination $keep -Force -ErrorAction SilentlyContinue }
+            }
+            if ($item.PSIsContainer) { Copy-Tree $item.FullName $dest }
+            else { Copy-Item -LiteralPath $item.FullName -Destination $dest -Force }
+            Write-Msg ('wiederhergestellt: ' + $item.Name)
+            $count++
+        }
+        if ($count -eq 0) { throw 'Das Backup enthaelt keine Dateien.' }
+        Write-Msg ('Sicherheitskopie des vorherigen Zustands: ' + $safety)
+    } finally {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    Write-Msg 'Wiederherstellung abgeschlossen.' 'OK'
+    if (-not $Force) {
+        Write-Host ''
+        Write-Host '  Edge jetzt starten. Kommen die Tabs nicht von selbst: Einstellungen > Start, Startseite und neue' -ForegroundColor Green
+        Write-Host '  Registerkarten > "Registerkarten aus der vorherigen Sitzung oeffnen", dann Edge neu starten.' -ForegroundColor Green
+    }
+}
+
+$code = 0
+try {
+    Restore-EdgeBackup
+} catch {
+    if ($NoPause) { throw }
+    Write-Msg $_.Exception.Message 'FEHLER'
+    $code = 1
+}
+if (-not $NoPause) {
+    Write-Host ''
+    Read-Host 'Enter zum Schliessen' | Out-Null
+}
+exit $code
+`;
+
+  function edgeRestoreScript(st) {
+    return banner('Spielt ein Edge-Profil-Backup (edge-profile-backup) in ein Edge-Profil zurueck.', st.meta.name) +
+      toCRLF(EDGE_RESTORE_SCRIPT);
+  }
+
+  /* backups.json neben dem Skript: Auswahl im Dialog und Zielprofil je Backup */
+  function edgeIndexJson(st) {
+    return toCRLF(JSON.stringify(activeEdgeBackups(st).map((b) => ({
+      File: edgeBackupFile(b), Profile: edgeTargetProfile(b),
+      Label: edgeBackupFile(b) + (b.info && b.info.created ? ' (' + b.info.created + ')' : '') + ' -> ' + edgeTargetProfile(b)
+    })), null, 2) + '\n');
+  }
+
+  /* ---------- Modules/Restore-EdgeBackup.ps1 ---------- */
+
+  /*  Phase 2. Modus 'shortcut' (Voreinstellung, wie im edge-profile-backup
+      vorgesehen): Backups und Skript nach ProgramData kopieren - das uebersteht
+      das Aufraeumen des Install-Ordners - und eine Verknuepfung auf dem
+      oeffentlichen Desktop anlegen. Der Benutzer spielt das Backup zurueck,
+      sobald er im Edge-Konto angemeldet ist und die Synchronisierung die
+      Erweiterungen installiert hat (die Einstellungen liegen je Extension-ID).
+      Modus 'firstlogon': sofort zurueckspielen, vor dem ersten Start von Edge;
+      Zielbenutzer wie bei Win-ProfileKit (leer = angemeldeter Benutzer). */
+  function edgeModule(st) {
+    const items = activeEdgeBackups(st);
+    const en = uiLang() === 'en';
+    let s = banner(st.edge.mode === 'firstlogon'
+      ? 'Spielt Edge-Profil-Backups in die Edge-Profile der Benutzer zurueck.'
+      : 'Legt Edge-Profil-Backups und eine Verknuepfung zum Zurueckspielen auf dem Desktop ab.', st.meta.name);
+    s += bootstrapHeader('Restore-EdgeBackup');
+    s += toCRLF(`
+$ebRoot = Join-Path $Global:OemRoot 'EdgeBackup'
+$helper = Join-Path $ebRoot 'Restore-EdgeProfile.ps1'
+if (-not (Test-Path -LiteralPath $helper)) { throw ('Restore-EdgeProfile.ps1 fehlt: ' + $helper) }
+
+$backups = @(
+${items.map((b) => '    [pscustomobject]@{ File = ' + psq(edgeBackupFile(b)) + '; Profile = ' + psq(edgeTargetProfile(b)) +
+  '; User = ' + psq((b.user || '').trim()) + ' }').join(NL)}
+)
+
+$fehler = @()
+`);
+    if (st.edge.mode === 'firstlogon') {
+      s += toCRLF(`
+$isSystem = Test-OemSystem
+$me = [Environment]::UserName
+
+function Get-OemInteractiveUser {
+    try {
+        $u = (Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).UserName
+        if ($u) { return ($u -split '\\\\')[-1] }
+    } catch { }
+    return $null
+}
+
+<# AppData\\Local eines Kontos ueber die SID und die ProfileList #>
+function Get-OemLocalAppData([string]$User) {
+    if (-not $isSystem -and $User -ieq $me) { return $env:LOCALAPPDATA }
+    try {
+        $sid = (New-Object System.Security.Principal.NTAccount($User)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+    } catch { return $null }
+    $key = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\' + $sid
+    $img = (Get-ItemProperty -LiteralPath $key -Name ProfileImagePath -ErrorAction SilentlyContinue).ProfileImagePath
+    if (-not $img) { return $null }
+    $dir = [Environment]::ExpandEnvironmentVariables($img)
+    if (-not (Test-Path -LiteralPath $dir)) { return $null }
+    return (Join-Path $dir 'AppData\\Local')
+}
+
+foreach ($b in $backups) {
+    $file = Join-Path $ebRoot $b.File
+    if (-not (Test-Path -LiteralPath $file)) { Write-Log ('Backup fehlt: ' + $file) -Level Warn; $fehler += $b.File; continue }
+
+    $user = [string]$b.User
+    if (-not $user) { $user = if ($isSystem) { Get-OemInteractiveUser } else { $me } }
+    if (-not $user) { Write-Log ('Kein angemeldeter Benutzer fuer ' + $b.File + ' gefunden.') -Level Warn; $fehler += $b.File; continue }
+    if (-not $isSystem -and $user -ine $me -and -not (Test-OemAdmin)) {
+        Write-Log ('Fuer ' + $user + ' sind Administratorrechte noetig - uebersprungen.') -Level Warn; $fehler += $b.File; continue
+    }
+    $lad = Get-OemLocalAppData $user
+    if (-not $lad) {
+        Write-Log ('Benutzerprofil von ' + $user + ' gibt es noch nicht - das Konto muss sich vorher einmal anmelden.') -Level Warn
+        $fehler += $b.File; continue
+    }
+
+    Write-Log ('Edge-Backup ' + $b.File + ' -> ' + $user + ' (Profil ' + $b.Profile + ')') -Level Step
+    try {
+        $out = & $helper -Archive $file -ProfileName $b.Profile -LocalAppData $lad -Force -NoPause *>&1
+        foreach ($line in @($out)) {
+            $text = [string]$line
+            if ($text.Trim()) { Write-Log ('  ' + $text) }
+        }
+        Write-Log ('OK: ' + $b.File)
+    } catch {
+        Write-Log ('Fehlgeschlagen: ' + $b.File + ' - ' + $_.Exception.Message) -Level Error
+        $fehler += $b.File
+    }
+}
+`);
+    } else {
+      s += toCRLF(`
+<# Nach ProgramData: der Install-Ordner wird am Ende ggf. geloescht #>
+$dest = Join-Path $env:ProgramData 'OEM-Setup\\EdgeBackup'
+New-Item -ItemType Directory -Path $dest -Force | Out-Null
+foreach ($name in @('Restore-EdgeProfile.ps1', 'backups.json', '7za.exe', '7zr.exe')) {
+    $from = Join-Path $ebRoot $name
+    if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination $dest -Force }
+}
+foreach ($b in $backups) {
+    $file = Join-Path $ebRoot $b.File
+    if (-not (Test-Path -LiteralPath $file)) { Write-Log ('Backup fehlt: ' + $file) -Level Warn; $fehler += $b.File; continue }
+    Copy-Item -LiteralPath $file -Destination $dest -Force
+    Write-Log ('Abgelegt: ' + (Join-Path $dest $b.File))
+}
+
+if ($fehler.Count -lt $backups.Count) {
+    $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+    if (-not $desktop) { $desktop = Join-Path $env:PUBLIC 'Desktop' }
+    $lnkFile = Join-Path $desktop ${psq(en ? 'Restore Edge profile.lnk' : 'Edge-Profil wiederherstellen.lnk')}
+    $script = Join-Path $dest 'Restore-EdgeProfile.ps1'
+    $edgeExe = @(
+        (Join-Path \${env:ProgramFiles(x86)} 'Microsoft\\Edge\\Application\\msedge.exe'),
+        (Join-Path $env:ProgramFiles 'Microsoft\\Edge\\Application\\msedge.exe')
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        $lnk = $shell.CreateShortcut($lnkFile)
+        $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+        $lnk.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $script + '"'
+        $lnk.WorkingDirectory = $dest
+        if ($edgeExe) { $lnk.IconLocation = $edgeExe + ',0' }
+        $lnk.Description = ${psq(en ? 'Restores extension settings and tabs from the Edge profile backup' : 'Extension-Einstellungen und Tabs aus dem Edge-Profil-Backup zurueckspielen')}
+        $lnk.Save()
+        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
+        Write-Log ('Verknuepfung angelegt: ' + $lnkFile)
+    } catch {
+        Write-Log ('Verknuepfung nicht angelegt: ' + $_.Exception.Message) -Level Warn
+        $fehler += 'Verknuepfung'
+    }
+}
+`);
+    }
+    s += toCRLF(`
+# Weiterreichen, sonst stuende in der Zusammenfassung trotzdem OK.
+if ($fehler.Count -gt 0) { throw ('Nicht ausgefuehrt: ' + ($fehler -join ', ')) }
+`);
+    return s;
+  }
+
   /* ---------- Modules/Invoke-Custom.ps1 ---------- */
 
   function customModule(st) {
@@ -3940,6 +4340,25 @@ Write-Host ''
     if (all.has('Invoke-Custom.ps1')) add(inst + '/Modules/Invoke-Custom.ps1', customModule(st));
     if (all.has('Restore-Profile-P1.ps1')) add(inst + '/Modules/Restore-Profile-P1.ps1', profileModule(st, 'setup'));
     if (all.has('Restore-Profile.ps1')) add(inst + '/Modules/Restore-Profile.ps1', profileModule(st, 'firstlogon'));
+    if (all.has('Restore-EdgeBackup.ps1')) add(inst + '/Modules/Restore-EdgeBackup.ps1', edgeModule(st));
+
+    /*  Edge-Profil-Backups: die Archive unveraendert, dazu das Skript zum
+        Zurueckspielen und backups.json. Fehlt ein Archiv (Projektdatei geladen),
+        entsteht eine Hinweisdatei an seiner Stelle. */
+    if (activeEdgeBackups(st).length) {
+      const en = uiLang() === 'en';
+      const eb = inst + '/EdgeBackup/';
+      add(eb + 'Restore-EdgeProfile.ps1', edgeRestoreScript(st));
+      add(eb + 'backups.json', edgeIndexJson(st));
+      /* Eigenstaendiges 7-Zip (7zr.exe/7za.exe) fuer .7z-Backups - ohne Installation, ohne Netz */
+      if (st.edge.exe) add(eb + edgeSevenZipName(st), st.edge.exe, true);
+      activeEdgeBackups(st).forEach((b) => {
+        if (b.blob) add(eb + edgeBackupFile(b), b.blob, true);
+        else add(eb + edgeBackupFile(b) + (en ? '.MISSING.txt' : '.FEHLT.txt'), toCRLF(en
+          ? 'Copy the backup ' + edgeBackupFile(b) + ' here (created with Backup-EdgeProfile.ps1 from\nhttps://github.com/dmatrix68-boop/edge-profile-backup) and delete this note.\n'
+          : 'Das Backup ' + edgeBackupFile(b) + ' hierher kopieren (erzeugt mit Backup-EdgeProfile.ps1 aus\nhttps://github.com/dmatrix68-boop/edge-profile-backup) und diese Hinweisdatei loeschen.\n'));
+      });
+    }
 
     /*  Win-ProfileKit: profilekit.exe (self-contained, keine .NET-Runtime noetig) und
         die Profile als .pkprofile. Fehlt eine Datei (z. B. nach dem Laden einer
@@ -4046,5 +4465,6 @@ Write-Host ''
   }
 
   global.Templates = { build, relFromRoot, moduleList, hasLateTweaks, collapseDriverFiles, driverFolder, regEntries, activeProfiles, profileFile,
-    appCacheScript, appCacheActive, cachePackages, cacheEntriesFor, officeDownloadScript };
+    appCacheScript, appCacheActive, cachePackages, cacheEntriesFor, officeDownloadScript,
+    activeEdgeBackups, edgeBackupFile, edgeTargetProfile, edgeSevenZipName };
 })(window);

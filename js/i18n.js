@@ -60,7 +60,7 @@
     'nav-vorschau': 'Preview',
     'nav-ueber': 'About',
     'dateien-irgendwo-ablegen-zum-importieren':
-      'Drop files anywhere to import<br><small>.ubundle · .cmd · .ps1 · .reg · .xml · .json · .pkprofile</small>',
+      'Drop files anywhere to import<br><small>.ubundle · .cmd · .ps1 · .reg · .xml · .json · .pkprofile · EdgeBackup_*.zip/.7z</small>',
 
     /* Übersicht */
     'uebersicht-2': 'Overview',
@@ -77,9 +77,10 @@
     'bestehende-skripte-und-paketlisten-einlesen':
       'Read in existing scripts and package lists. Recognised are UniGetUI bundles, winget exports, ' +
       '<code>SetupComplete.cmd</code>, ODT <code>Configuration.xml</code>, PowerShell scripts, <code>.reg</code> files, ' +
-      '<code>autounattend.xml</code>, AppLocker policies, Wi-Fi profiles, Win-ProfileKit profiles (<code>.pkprofile</code>) and saved projects.',
+      '<code>autounattend.xml</code>, AppLocker policies, Wi-Fi profiles, Win-ProfileKit profiles (<code>.pkprofile</code>), ' +
+      'Edge profile backups (<code>EdgeBackup_*.zip</code>/<code>.7z</code>) and saved projects.',
     'auswaehlen': 'select',
-    'ubundle-json-cmd-bat-ps1': '.ubundle · .json · .yaml · .cmd/.bat · .ps1 · .reg · autounattend.xml · Configuration.xml · AppLocker.xml · Wi-Fi profile.xml · .pkprofile · .oemproj.json · .exe/.msi',
+    'ubundle-json-cmd-bat-ps1': '.ubundle · .json · .yaml · .cmd/.bat · .ps1 · .reg · autounattend.xml · Configuration.xml · AppLocker.xml · Wi-Fi profile.xml · .pkprofile · EdgeBackup_*.zip/.7z · .oemproj.json · .exe/.msi',
     'unigetui-bundle-importieren': 'Import a UniGetUI bundle',
     'in-unigetui-pakete-buendel-buendel':
       'In UniGetUI: <i>Package bundles → Export bundle</i>. Supported are JSON ' +
@@ -234,7 +235,7 @@
     'ueber-beschreibung':
       'Builds a ready-made <code>$OEM$</code> folder structure for Windows 11 installation media: applications via winget and other ' +
       'package managers, Office via ODT, tweaks, bloatware removal, Windows components, drivers, your own files, Win-ProfileKit ' +
-      'profiles and an answer file. Runs entirely in the browser – no installation and no server; projects and files never leave ' +
+      'profiles, Edge profile backups and an answer file. Runs entirely in the browser – no installation and no server; projects and files never leave ' +
       'your computer.',
     'ueber-haftung-titel': 'Disclaimer',
     'ueber-haftung':
@@ -246,6 +247,8 @@
     'ueber-link-problem': 'Report a problem or suggest a feature',
     'ueber-link-profil': 'Dirk Müller on GitHub',
     'ueber-link-profilekit': 'Win-ProfileKit – program and Windows settings as profiles',
+    'ueber-link-edgebackup': 'edge-profile-backup – back up extension settings and tabs of Edge',
+    'ueber-link-fluentcleaner': 'FluentCleaner – source of many tweaks',
     'ueber-lizenz': 'The OEM Script Generator is licensed under the GNU General Public License v3.0.',
     'ueber-drittanbieter': 'Third party',
     'ueber-drittanbieter-hinweis':
@@ -502,6 +505,23 @@
     'th-profil': 'Profile',
     'th-module': 'Modules',
     'th-zielbenutzer': 'Target user',
+    'nav-edge': 'Edge backup',
+    'edge-titel': 'Edge profile backups',
+    'edge-lead': 'Restores backups from <a href="https://github.com/dmatrix68-boop/edge-profile-backup" target="_blank" rel="noopener">edge-profile-backup</a> '
+      + '– exactly what the Edge account sync does not bring along: settings and data of the extensions, open tabs and the last '
+      + 'session. Favorites, passwords and the extensions themselves still come through the account.',
+    'edge-zeitpunkt': 'Restore',
+    'edge-mode-shortcut': 'via shortcut after signing in to the Edge account (recommended)',
+    'edge-mode-firstlogon': 'right away in phase 2, before Edge starts for the first time',
+    'edge-hinzufuegen': 'Add backups',
+    'edge-7zip-uebernehmen': 'Add 7-Zip to the applications',
+    'edge-nur-zip': 'Backups are only shipped in the ZIP, not stored in the project file.',
+    'th-backup': 'Backup',
+    'th-gesichert': 'Backed up',
+    'th-zielprofil': 'Target profile',
+    'edge-7zip-mitliefern': 'Ship 7-Zip (7zr.exe / 7za.exe)',
+    'edge-7zip-entfernen': 'Remove the shipped 7-Zip',
+    'edge-7zip-download': '7zr.exe or "7-Zip Extra" (7za.exe) from 7-zip.org',
   };
 
 
@@ -656,6 +676,9 @@
     'Datenschutz': 'Privacy',
     'System': 'System',
     'Netzwerk': 'Network',
+    'KI': 'AI',
+    'Edge': 'Edge',
+    'Windows Update': 'Windows Update',
 
     /* Tweaks */
     'Dateinamenerweiterungen anzeigen': 'Show file name extensions',
@@ -711,6 +734,61 @@
     'Ping (ICMPv4) zulassen': 'Allow ping (ICMPv4)',
     'Netzwerkprofil auf „Privat“ setzen': 'Set the network profile to Private',
     'SMBv1 sicher deaktiviert lassen': 'Keep SMBv1 safely disabled',
+    '„Katalog“ im Navigationsbereich ausblenden': 'Hide Gallery in the navigation pane',
+    '„Start“ im Navigationsbereich ausblenden': 'Hide Home in the navigation pane',
+    'OneDrive im Navigationsbereich ausblenden': 'Hide OneDrive in the navigation pane',
+    'Hinweise von Synchronisierungsanbietern (OneDrive-Werbung) ausblenden': 'Hide sync provider notifications (OneDrive ads)',
+    'Wechseldatenträger nicht doppelt anzeigen': 'Do not show removable drives twice',
+    'USB-Laufwerke erscheinen nur noch unter „Dieser PC“, nicht zusätzlich als eigener Eintrag': 'USB drives only appear under This PC, not additionally as an entry of their own',
+    '„Zugriff gewähren auf“ aus dem Kontextmenü entfernen': 'Remove "Give access to" from the context menu',
+    '„In Bibliothek aufnehmen“ aus dem Kontextmenü entfernen': 'Remove "Include in library" from the context menu',
+    'Schaltfläche „Aktive Anwendungen“ (Task View) ausblenden': 'Hide the Task View button',
+    'Klick auf gruppiertes Symbol öffnet das zuletzt aktive Fenster': 'Clicking a grouped icon opens the last active window',
+    'Startmenü: Layout „Mehr angeheftete Elemente“': 'Start menu: "More pins" layout',
+    'Startmenü: Empfehlungen für Tipps und Apps aus': 'Start menu: no recommendations for tips and apps',
+    'Startmenü: Smartphone-Bereich ausblenden': 'Start menu: hide the phone companion',
+    'Vorgeschlagene Inhalte in der Einstellungen-App aus': 'Turn off suggested content in the Settings app',
+    'Tipps und Vorschläge zu Windows aus': 'Turn off tips and suggestions about Windows',
+    'Willkommensseite nach Updates aus': 'Turn off the welcome experience after updates',
+    '„Einrichtung des Geräts abschließen“ nicht mehr anbieten': 'Stop offering "Finish setting up your device"',
+    'Maßgeschneiderte Erfahrungen mit Diagnosedaten aus': 'Turn off tailored experiences with diagnostic data',
+    'Aktivitätsverlauf nicht veröffentlichen': 'Do not publish the activity history',
+    'Online-Spracherkennung und Eingabe-Personalisierung aus': 'Turn off online speech recognition and input personalization',
+    '„Mein Gerät suchen“ deaktivieren': 'Disable Find my device',
+    'Mit AllowRecallEnablement = 0 entfernt Windows die Recall-Komponente beim nächsten Neustart': 'With AllowRecallEnablement = 0 Windows removes the Recall component at the next restart',
+    '„Click to Do“ deaktivieren': 'Disable Click to Do',
+    'Editor (Notepad): KI-Funktionen abschalten': 'Notepad: turn off AI features',
+    'Paint: KI-Funktionen abschalten': 'Paint: turn off AI features',
+    'Cocreator, Bildgenerator, generatives Füllen und Löschen, Hintergrund entfernen': 'Cocreator, Image Creator, generative fill and erase, background removal',
+    'Edge: Copilot- und KI-Funktionen abschalten': 'Edge: turn off Copilot and AI features',
+    'Seitenkontext für Copilot, Copilot-Symbol, KI-Verlaufssuche, Schreibhilfe, Copilot auf der neuen Registerkarte, lokales KI-Modell': 'Page context for Copilot, Copilot icon, AI history search, writing assistance, Copilot on the new tab page, local AI model',
+    'Chrome: Gemini- und KI-Funktionen abschalten': 'Chrome: turn off Gemini and AI features',
+    'Richtlinien für Google Chrome – wirkungslos, solange Chrome nicht installiert ist': 'Policies for Google Chrome – without effect as long as Chrome is not installed',
+    'Edge: nicht nach dem Standardbrowser fragen': 'Edge: do not ask to become the default browser',
+    'Edge: Browserdaten nicht bei jedem Start importieren': 'Edge: do not import browser data on every launch',
+    'Edge: neue Registerkarte ohne vorgegebene Seiten und Schnelllinks': 'Edge: new tab page without default top sites and quick links',
+    'Edge: Shopping-Assistent aus': 'Edge: turn off the shopping assistant',
+    'Edge: Seitenleiste ausblenden': 'Edge: hide the sidebar',
+    'Edge: Sammlungen aus': 'Edge: turn off Collections',
+    'Edge: Feedback-Funktion aus': 'Edge: turn off user feedback',
+    'Edge: Anmeldung im Browser verbieten': 'Edge: prohibit signing in to the browser',
+    'Ohne Anmeldung gibt es keine Konto-Synchronisierung – nicht zusammen mit Edge-Profil-Backups verwenden': 'Without sign-in there is no account sync – do not combine with Edge profile backups',
+    'Automatische Geräteverschlüsselung (BitLocker) verhindern': 'Prevent automatic device encryption (BitLocker)',
+    'Windows verschlüsselt das Systemlaufwerk nicht mehr von selbst, sobald sich ein Microsoft-Konto anmeldet. Muss vor der ersten Anmeldung gesetzt sein – also Phase 1': 'Windows no longer encrypts the system drive by itself once a Microsoft account signs in. Has to be set before the first sign-in – that is, phase 1',
+    'Bluescreen mit Fehlerdetails statt Smiley': 'Blue screen with error details instead of the smiley',
+    'Ausführliche Statusmeldungen beim Starten und Anmelden': 'Verbose status messages during startup and sign-in',
+    'Mausbeschleunigung („Zeigerbeschleunigung verbessern“) aus': 'Turn off mouse acceleration ("Enhance pointer precision")',
+    'Einrastfunktion nicht per fünfmal Umschalt auslösen': 'Do not trigger Sticky Keys by pressing Shift five times',
+    'Transparenzeffekte aus': 'Turn off transparency effects',
+    'Spieleaufzeichnung (Game DVR) aus': 'Turn off game recording (Game DVR)',
+    'Kein automatischer Neustart, solange jemand angemeldet ist': 'No automatic restart while a user is signed in',
+    'Updates herunterladen, Installation erst nach Nachfrage': 'Download updates, install only after asking',
+    'Richtlinie „Automatische Updates konfigurieren“ = 3': 'Policy "Configure Automatic Updates" = 3',
+    'Neue Funktionen nicht vorab erhalten': 'Do not get new features early',
+    'Schaltet „Die neuesten Updates erhalten, sobald sie verfügbar sind“ aus': 'Turns off "Get the latest updates as soon as they\'re available"',
+    'Übermittlungsoptimierung: nur von Microsoft herunterladen': 'Delivery Optimization: download from Microsoft only',
+    'Kein Austausch mit anderen PCs, auch nicht im lokalen Netz (DODownloadMode = 0)': 'No exchange with other PCs, not even on the local network (DODownloadMode = 0)',
+    'Gerätesymbole und -infos nicht aus dem Internet laden': 'Do not download device icons and info from the internet',
 
     /* Bloatware mit deutschem Anzeigenamen */
     'Nachrichten': 'News',
@@ -769,6 +847,7 @@
     'Phase 1': 'Phase 1',
     'Phase 2': 'Phase 2',
     ' · läuft in Phase 2': ' · runs in phase 2',
+    'läuft in Phase 2': 'runs in phase 2',
     'Anwendungen': 'Applications',
     'Office (ODT)': 'Office (ODT)',
     'Tweaks': 'Tweaks',
@@ -1113,6 +1192,32 @@
     'In diesem Ordner liegt kein Cache (oem-cache.json fehlt) – erst Update-AppCache.ps1 ausführen.': 'This folder contains no cache (oem-cache.json is missing) – run Update-AppCache.ps1 first.',
     'Cache „{0}“ eingelesen: {1} Pakete.': 'Cache “{0}” loaded: {1} packages.',
     'Pakete aus dem Offline-Cache installiert Install-Apps.ps1 dagegen direkt – das klappt auch als SYSTEM.': 'Packages from the offline cache, however, are installed directly by Install-Apps.ps1 – that works as SYSTEM too.',
+    /* Edge-Profil-Backups */
+    'Edge-Profil-Backup': 'Edge profile backup',
+    'Edge-Profil-Backups': 'Edge profile backups',
+    'Edge-Backups': 'Edge backups',
+    'Verknüpfung': 'Shortcut',
+    'Edge-Backup {0}: Profil {1} von {2}': 'Edge backup {0}: profile {1} from {2}',
+    '7-Zip ist schon in der Liste.': '7-Zip is already in the list.',
+    '7-Zip in die Anwendungen übernommen.': '7-Zip added to the applications.',
+    '.7z-Archive brauchen auf dem Zielrechner 7-Zip – 7zr.exe mitliefern oder 7-Zip in die Anwendungen übernehmen.':
+      '.7z archives need 7-Zip on the target computer – ship 7zr.exe or add 7-Zip to the applications.',
+    '7-Zip in die Anwendungen übernommen – für das Entpacken der .7z-Backups.': '7-Zip added to the applications – to unpack the .7z backups.',
+    '{0}: Manifest nicht gelesen ({1})': '{0}: manifest not read ({1})',
+    'Manifest nicht gelesen: {0}': 'manifest not read: {0}',
+    'Bitte 7zr.exe oder 7za.exe wählen – 7z.exe braucht zusätzlich 7z.dll.': 'Please choose 7zr.exe or 7za.exe – 7z.exe also needs 7z.dll.',
+    '{0} {1} ({2}) – wird neben dem Skript mitgeliefert': '{0} {1} ({2}) – shipped next to the script',
+    '{0} fehlt – nicht in der Projektdatei, bitte neu wählen': '{0} missing – not in the project file, please choose it again',
+    '7-Zip kommt über die Anwendungen (winget 7zip.7zip).': '7-Zip comes through the applications (winget 7zip.7zip).',
+    'kein 7-Zip mitgeliefert – für .zip-Backups nicht nötig': 'no 7-Zip shipped – not needed for .zip backups',
+    'Wird in Phase 2 vor dem ersten Start von Edge zurückgespielt. Extension-Einstellungen passen nur, wenn die Konto-Synchronisierung später dieselben Erweiterungen installiert.':
+      'Restored in phase 2 before Edge starts for the first time. Extension settings only match if the account sync later installs the same extensions.',
+    'Legt auf dem öffentlichen Desktop die Verknüpfung „Edge-Profil wiederherstellen“ an. Erst im Edge-Konto anmelden, Erweiterungen synchronisieren lassen, dann die Verknüpfung starten.':
+      'Creates the shortcut "Restore Edge profile" on the public desktop. Sign in to the Edge account first, let the extensions sync, then start the shortcut.',
+    'Keine Edge-Backups hinzugefügt.': 'No Edge backups added.',
+    '{0} Dateien': '{0} files',
+    'mit Extension-Paketen': 'with extension packages',
+    'wer die Verknüpfung startet': 'whoever starts the shortcut',
     /* Win-ProfileKit */
     'Bitte profilekit.exe wählen.': 'Please choose profilekit.exe.',
     'Win-ProfileKit-Profil': 'Win-ProfileKit profile',

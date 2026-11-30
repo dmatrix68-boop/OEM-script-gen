@@ -56,8 +56,10 @@ unpack the ZIP and open `index.html`. Inside the package the screenshots are lin
   (products, languages, channel) and a check for unattended installation. Runs in
   phase 2 by default, because the Deployment Tool downloads the installation files
   from the network.
-* **System tweaks** – around 35 settings for Explorer, taskbar, privacy, system and
-  network. User-scoped values are written to `C:\Users\Default\NTUSER.DAT` in phase 1
+* **System tweaks** – around 90 settings for Explorer, taskbar and Start menu, privacy,
+  AI features (Copilot, Recall, Click to Do, Paint, Notepad, Edge, Chrome), Edge policies,
+  system, Windows Update and network – many of them from the tweak catalogue of
+  [FluentCleaner](https://github.com/builtbybel/FluentCleaner). User-scoped values are written to `C:\Users\Default\NTUSER.DAT` in phase 1
   and therefore apply to new accounts. Settings that need a running network or
   service stack are automatically deferred to phase 2 (see below).
 * **Registry files** – `.reg` exports (REGEDIT4 and 5.00, UTF-16) are taken over value
@@ -81,6 +83,10 @@ unpack the ZIP and open `index.html`. Inside the package the screenshots are lin
   plus `profilekit.exe`, and add the profiles' winget packages to the applications with one click.
   Phase 1 writes the Windows settings to the Default profile, phase 2 applies the profiles after the
   installations (see below).
+* **Edge profile backups** – read backups from [edge-profile-backup](https://github.com/dmatrix68-boop/edge-profile-backup)
+  (`EdgeBackup_*.zip`/`.7z`) and restore them on the new computer: extension settings, open tabs
+  and session – what the Edge account sync does not bring along. Via a desktop shortcut after
+  signing in to the Edge account or right away in phase 2 (see below).
 * **autounattend.xml** – generated as a trigger or, if you already use an answer
   file, imported and **extended rather than replaced**: the calls are inserted into
   the existing blocks with a continuing `<Order>`.
@@ -361,6 +367,39 @@ are not stored in the project file). In Chrome/Edge, however, the browser rememb
 as under *Own files* and attaches them again right away when the project is loaded (possibly one
 click on **Attach sources**).
 
+### Edge profile backups
+
+[edge-profile-backup](https://github.com/dmatrix68-boop/edge-profile-backup) uses
+`Backup-EdgeProfile.ps1` to back up exactly what the Edge account sync does not restore: settings
+and data of the extensions (`Local Extension Settings`, `IndexedDB`, `Local Storage` …), open tabs
+and the last session, optionally the extension packages. The **Edge backup** page puts these
+archives into the package. The table shows source computer, user, profile, Edge version and time
+from `backup-manifest.json` – for a `.zip` (only the central directory and the manifest are read)
+as for a `.7z`: a reader of its own for 7-Zip archives (header, LZMA, LZMA2, no extra library)
+unpacks up to the manifest, at most 32 MB; encrypted or larger archives show the details from the
+file name.
+
+```
+$OEM$\$1\Install\
+├─ EdgeBackup\EdgeBackup_<PC>_<profile>_<timestamp>.zip|.7z
+├─ EdgeBackup\Restore-EdgeProfile.ps1, backups.json
+└─ Modules\Restore-EdgeBackup.ps1
+```
+
+| Mode | Effect |
+|---|---|
+| Shortcut (default) | Phase 2 copies the backups and the script to `C:\ProgramData\OEM-Setup\EdgeBackup` and creates **Restore Edge profile** on the public desktop. The user signs in to Edge, lets the extensions sync and then starts the shortcut – as the original intends, because the settings are stored per extension ID. |
+| Right away in phase 2 | Restores every backup into the target profile without asking, before Edge starts for the first time (creates the profile folder). Target user as with Win-ProfileKit: empty = user of the first sign-in, otherwise an account that has signed in once. |
+
+`Restore-EdgeProfile.ps1` stands alone (also usable by hand: `-Archive`, `-ProfileName`,
+`-LocalAppData`, `-SevenZipPath`, `-Force`) and saves the previous state to
+`%TEMP%\EdgeRestore_Safety_*` before overwriting. For `.7z` it looks for 7-Zip in this order:
+`-SevenZipPath`, a shipped `7zr.exe`/`7za.exe` next to the script (**Ship 7-Zip** – offline, no
+installation; copied to ProgramData along with it in shortcut mode), an installed 7-Zip (when a `.7z`
+is added the generator puts `7zip.7zip` into the applications automatically unless 7-Zip is
+shipped), finally the Windows `tar.exe`. A backup deliberately contains no cookies and
+passwords (DPAPI). A sample backup is in `samples/`.
+
 ### winget needs a user context
 
 `winget.exe` is part of an MSIX package. It is reachable through the app execution
@@ -528,7 +567,9 @@ sources/$OEM$/  or  $OEM$/
     ├── Modules/                            Set-Tweaks, Remove-Bloatware,
     │                                       Install-Features, Install-Office,
     │                                       Install-Apps, Install-Files-P1/P2,
+    │                                       Restore-Profile, Restore-EdgeBackup,
     │                                       Invoke-Custom
+    ├── EdgeBackup/                        Edge profile backups and Restore-EdgeProfile.ps1
     ├── Office/Configuration.xml
     ├── Apps/  Paketliste.csv, packages.json, *.ubundle
     │   ├── Update-AppCache.ps1            fill/update the offline cache
@@ -734,6 +775,7 @@ tools/            check-escapes.js – checks the template literals for swallowe
                   test-iso.js      – checks the ISO writer
                   test-reg.js      – checks the .reg import
                   test-profilekit.js – checks import and output of Win-ProfileKit profiles
+                  test-edgebackup.js – checks import and output of Edge profile backups
                   test-unattend.js – checks the answer file designer (Playwright)
                   sync-schneegans.js – compares with the original, generates resources.js
                   test-golden.js   – port against the C# original (golden/: harness, cases)

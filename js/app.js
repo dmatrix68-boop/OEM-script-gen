@@ -60,6 +60,8 @@
       files: { items: [] },
       /* Win-ProfileKit: profilekit.exe und .pkprofile-Dateien (nur im ZIP, nicht in der Projektdatei) */
       profiles: { enabled: false, phase1Windows: true, exe: null, exePresent: false, exeSrc: null, items: [] },
+      /* Edge-Profil-Backups (edge-profile-backup): Archive nur im ZIP, nicht in der Projektdatei */
+      edge: { enabled: false, mode: 'shortcut', exe: null, exeName: '', items: [] },
       custom: { cmdEnabled: true, cmd: '', psEnabled: true, psPhase: 'setup', ps: '' },
       iso: { noPrompt: false },
       /* Antwortdatei-Designer (js/ug, Port des Schneegans-Generators) */
@@ -171,6 +173,8 @@
     ['driversTimeout', 'drivers.timeoutMin', 'num'],
     ['profilesEnabled', 'profiles.enabled', 'bool'],
     ['profilesPhase1Windows', 'profiles.phase1Windows', 'bool'],
+    ['edgeEnabled', 'edge.enabled', 'bool'],
+    ['edgeMode', 'edge.mode', 'text'],
     ['customCmdEnabled', 'custom.cmdEnabled', 'bool'],
     ['customCmd', 'custom.cmd', 'text'],
     ['customPsEnabled', 'custom.psEnabled', 'bool'],
@@ -328,6 +332,7 @@
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
     if (name === 'preview') renderPreview();
     if (name === 'overview') renderOverview();
+    if (name === 'edge') renderEdge();
   }
 
   /* ---------------- Anwendungen ---------------- */
@@ -677,38 +682,69 @@
 
   /* ---------------- Tweaks ---------------- */
 
+  /*  Je Kategorie ein Kasten (fieldset), die Ueberschrift sitzt auf der
+      Rahmenlinie; daneben wie viele Tweaks der Kategorie gewaehlt sind. */
   function renderTweaks() {
     const box = $('#tweaksList');
     const filter = ($('#tweaksFilter').value || '').toLowerCase();
     box.innerHTML = '';
-    const cats = [];
-    Catalog.TWEAKS.forEach((t) => { if (!cats.includes(t.cat)) cats.push(t.cat); });
-
+    const groups = new Map();
     for (const t of Catalog.TWEAKS) {
+      if (!groups.has(t.cat)) groups.set(t.cat, []);
+      groups.get(t.cat).push(t);
+    }
+
+    let shown = 0;
+    for (const [cat, all] of groups) {
       /* Sowohl die deutsche Vorlage als auch die angezeigte Fassung durchsuchen,
          damit der Filter in beiden Sprachen greift. */
-      const haystack = [t.label, t.cat, t.desc || '', T(t.label), T(t.cat), T(t.desc || '')].join(' ').toLowerCase();
-      if (filter && !haystack.includes(filter)) continue;
-      const on = state.tweaks.selected.includes(t.id);
-      const lab = document.createElement('label');
-      lab.className = 'tweak' + (on ? ' sel' : '');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox'; cb.checked = on;
-      cb.addEventListener('change', () => {
-        if (cb.checked) { if (!state.tweaks.selected.includes(t.id)) state.tweaks.selected.push(t.id); }
-        else state.tweaks.selected = state.tweaks.selected.filter((x) => x !== t.id);
-        lab.classList.toggle('sel', cb.checked);
-        refresh();
-      });
-      const div = document.createElement('div');
-      const late = t.deferPs && t.ps && state.tweaks.phase === 'setup';
-      div.innerHTML = '<div class="cat">' + T(t.cat) + (late ? T(' · läuft in Phase 2') : '') +
-        '</div><div class="t"></div>' + (t.desc ? '<div class="d"></div>' : '');
-      div.querySelector('.t').textContent = T(t.label);
-      if (t.desc) div.querySelector('.d').textContent = T(t.desc);
-      lab.appendChild(cb); lab.appendChild(div);
-      box.appendChild(lab);
+      const list = all.filter((t) => !filter ||
+        [t.label, t.cat, t.desc || '', T(t.label), T(t.cat), T(t.desc || '')].join(' ').toLowerCase().includes(filter));
+      if (!list.length) continue;
+      shown += list.length;
+
+      const group = document.createElement('fieldset');
+      group.className = 'tweak-group';
+      const legend = document.createElement('legend');
+      legend.innerHTML = '<span class="name"></span><span class="count"></span>';
+      legend.querySelector('.name').textContent = T(cat);
+      const count = legend.querySelector('.count');
+      const updateCount = () => {
+        const n = all.filter((t) => state.tweaks.selected.includes(t.id)).length;
+        count.textContent = n + ' / ' + all.length;
+        count.classList.toggle('on', n > 0);
+      };
+      updateCount();
+      group.appendChild(legend);
+      const grid = document.createElement('div');
+      grid.className = 'tweaks';
+      group.appendChild(grid);
+
+      for (const t of list) {
+        const on = state.tweaks.selected.includes(t.id);
+        const lab = document.createElement('label');
+        lab.className = 'tweak' + (on ? ' sel' : '');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.checked = on;
+        cb.addEventListener('change', () => {
+          if (cb.checked) { if (!state.tweaks.selected.includes(t.id)) state.tweaks.selected.push(t.id); }
+          else state.tweaks.selected = state.tweaks.selected.filter((x) => x !== t.id);
+          lab.classList.toggle('sel', cb.checked);
+          updateCount();
+          refresh();
+        });
+        const div = document.createElement('div');
+        const late = t.deferPs && t.ps && state.tweaks.phase === 'setup';
+        div.innerHTML = (late ? '<div class="cat"></div>' : '') + '<div class="t"></div>' + (t.desc ? '<div class="d"></div>' : '');
+        if (late) div.querySelector('.cat').textContent = T('läuft in Phase 2');
+        div.querySelector('.t').textContent = T(t.label);
+        if (t.desc) div.querySelector('.d').textContent = T(t.desc);
+        lab.appendChild(cb); lab.appendChild(div);
+        grid.appendChild(lab);
+      }
+      box.appendChild(group);
     }
+    if (!shown) box.innerHTML = '<p class="muted" style="padding:18px;text-align:center">' + T('Keine Treffer.') + '</p>';
     renderTweakDeferHint();
     renderRegFiles();
   }
@@ -1377,6 +1413,158 @@
     }
   }
 
+  /* ---------------- Edge-Profil-Backups ---------------- */
+
+  /*  Archive von Backup-EdgeProfile.ps1 (github.com/dmatrix68-boop/edge-profile-backup).
+      Gelesen werden nur Manifest und Inhaltsverzeichnis; das Archiv geht
+      unveraendert ins ZIP. src wie bei den Profilen (Quellen merken). */
+  async function applyEdgeFile(item, file) {
+    const info = await Importers.parseEdgeBackup(file, file.name);
+    Object.assign(item, { info, blob: file, blobPresent: true });
+    if (!item.profile) item.profile = 'Default';
+    return info;
+  }
+
+  async function addEdgeBackup(file, src) {
+    try {
+      const existing = state.edge.items.find((b) => b.name.toLowerCase() === file.name.toLowerCase());
+      const item = existing || { name: file.name, profile: 'Default', user: '', enabled: true };
+      const info = await applyEdgeFile(item, file);
+      item.src = src || null;
+      srcState.delete(item);
+      if (!existing) state.edge.items.push(item);
+      state.edge.enabled = true;
+      /* .7z braucht auf dem Zielrechner 7-Zip: ohne mitgeliefertes 7zr.exe
+         kommt 7-Zip ueber die Anwendungen (laufen in Phase 2 vorher) */
+      if (info.format === '7z' && !state.edge.exe && addEdge7zip(true)) {
+        logImport(T('7-Zip in die Anwendungen übernommen – für das Entpacken der .7z-Backups.'), 'ok');
+      }
+      syncInputs();
+      logImport(F('Edge-Backup {0}: Profil {1} von {2}', file.name, info.profile || '?', info.computer || '?'), 'ok');
+      if (info.note && !info.manifest) logImport(F('{0}: Manifest nicht gelesen ({1})', file.name, info.note), 'warnl');
+    } catch (e) {
+      toast(F('{0}: {1}', file.name, e.message), 'err');
+    }
+  }
+
+  async function pickEdgeBackups() {
+    let hs;
+    try {
+      hs = await window.showOpenFilePicker({ id: 'oem-edgebackup', multiple: true,
+        types: [{ description: T('Edge-Profil-Backup'), accept: { 'application/zip': ['.zip'], 'application/x-7z-compressed': ['.7z'] } }] });
+    } catch (e) { if (!e || e.name !== 'AbortError') toast(F('Ordner nicht verfügbar: {0}', e.message), 'err'); return; }
+    for (const h of hs || []) await addEdgeBackup(await h.getFile(), await rememberSource(h, 'file'));
+    renderSourceBar(); renderEdge(); refresh();
+  }
+
+  /* .7z braucht auf dem Zielrechner 7-Zip - die Anwendungen laufen in Phase 2 vorher */
+  function addEdge7zip(quiet) {
+    if (state.apps.items.some((p) => p.manager === 'winget' && p.id.toLowerCase() === '7zip.7zip')) {
+      if (!quiet) toast(T('7-Zip ist schon in der Liste.'), '');
+      return false;
+    }
+    state.apps.items.push(Importers.mkPkg({ id: '7zip.7zip', name: '7-Zip', manager: 'winget', source: 'winget' }));
+    state.apps.enabled = true;
+    if (!quiet) toast(T('7-Zip in die Anwendungen übernommen.'), 'ok');
+    renderApps(); syncInputs(); refresh();
+    return true;
+  }
+
+  /*  Eigenstaendiges 7-Zip (7zr.exe aus 7-zip.org oder 7za.exe aus "7-Zip Extra")
+      neben Restore-EdgeProfile.ps1 - entpackt .7z ohne Installation und Netz.
+      7z.exe allein reicht nicht, es braucht 7z.dll. */
+  async function setEdgeSevenZip(file) {
+    if (!/^7z[ar]\.exe$/i.test(file.name)) { toast(T('Bitte 7zr.exe oder 7za.exe wählen – 7z.exe braucht zusätzlich 7z.dll.'), 'err'); return; }
+    state.edge.exe = file;
+    state.edge.exeName = file.name;
+    try { state.edge.exeVersion = Importers.readExeVersion(new Uint8Array(await file.slice(0, 4 * 1024 * 1024).arrayBuffer())); }
+    catch (e) { state.edge.exeVersion = null; }
+    renderEdge(); refresh();
+  }
+
+  function renderEdge() {
+    const firstlogon = state.edge.mode === 'firstlogon';
+    const has7z = state.edge.items.some((b) => b.enabled && /\.7z$/i.test(b.name));
+    const appHas7z = state.apps.enabled && state.apps.items.some((p) => p.enabled && p.manager === 'winget' && p.id.toLowerCase() === '7zip.7zip');
+    const need7z = has7z && !state.edge.exe && !appHas7z;
+    const hint = $('#edge7zHint');
+    hint.textContent = need7z ? T('.7z-Archive brauchen auf dem Zielrechner 7-Zip – 7zr.exe mitliefern oder 7-Zip in die Anwendungen übernehmen.') : '';
+    $('#btnEdge7zip').hidden = !has7z || appHas7z;
+    const exeInfo = $('#edgeExeInfo');
+    exeInfo.textContent = state.edge.exe
+      ? F('{0} {1} ({2}) – wird neben dem Skript mitgeliefert', Templates.edgeSevenZipName(state), state.edge.exeVersion || '', fmtSize(byteSize(state.edge.exe))).replace(/\s+\(/, ' (')
+      : state.edge.exeName ? F('{0} fehlt – nicht in der Projektdatei, bitte neu wählen', state.edge.exeName)
+      : appHas7z ? T('7-Zip kommt über die Anwendungen (winget 7zip.7zip).')
+      : T('kein 7-Zip mitgeliefert – für .zip-Backups nicht nötig');
+    exeInfo.style.color = !state.edge.exe && state.edge.exeName ? 'var(--warn)' : '';
+    $('#btnEdgeExeClear').hidden = !state.edge.exe && !state.edge.exeName;
+    $('#edgeModeHint').textContent = firstlogon
+      ? T('Wird in Phase 2 vor dem ersten Start von Edge zurückgespielt. Extension-Einstellungen passen nur, wenn die Konto-Synchronisierung später dieselben Erweiterungen installiert.')
+      : T('Legt auf dem öffentlichen Desktop die Verknüpfung „Edge-Profil wiederherstellen“ an. Erst im Edge-Konto anmelden, Erweiterungen synchronisieren lassen, dann die Verknüpfung starten.');
+
+    const tbody = $('#edgeTable tbody');
+    tbody.innerHTML = '';
+    if (!state.edge.items.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="muted" style="padding:18px;text-align:center">' + T('Keine Edge-Backups hinzugefügt.') + '</td></tr>';
+      return;
+    }
+    for (const b of state.edge.items) {
+      const tr = document.createElement('tr');
+      tr.className = b.enabled ? '' : 'off';
+
+      const cbTd = document.createElement('td');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = b.enabled;
+      cb.addEventListener('change', () => { b.enabled = cb.checked; tr.className = b.enabled ? '' : 'off'; renderEdge(); refresh(); });
+      cbTd.appendChild(cb); tr.appendChild(cbTd);
+
+      const nameTd = document.createElement('td');
+      nameTd.innerHTML = '<span class="mono"></span><br><span class="muted" style="font-size:11px"></span>';
+      nameTd.querySelector('.mono').textContent = Templates.edgeBackupFile(b);
+      const sub = nameTd.querySelector('.muted');
+      if (b.blob) {
+        sub.textContent = [b.info && b.info.format === '7z' ? '7-Zip' : 'ZIP', fmtSize(byteSize(b.blob))].join(' · ');
+      } else {
+        const ss = srcState.get(b);
+        sub.textContent = ss === 'perm' ? F('Quelle „{0}“ bekannt – oben „Quellen einbinden“', b.src.name)
+          : ss === 'gone' ? F('Quelle „{0}“ nicht mehr vorhanden – Datei neu wählen', b.src.name)
+          : T('fehlt – nicht im Archiv');
+        sub.style.color = 'var(--warn)';
+      }
+      tr.appendChild(nameTd);
+
+      /* Quelle: Rechner/Benutzer, Profil, Edge-Version, Zeitpunkt */
+      const srcTd = document.createElement('td');
+      const i = b.info || {};
+      srcTd.innerHTML = '<span></span><br><span class="muted" style="font-size:11px"></span>';
+      srcTd.firstChild.textContent = [i.user && i.computer ? i.computer + '\\' + i.user : i.computer, i.profile].filter(Boolean).join(' · ') || '–';
+      srcTd.lastChild.textContent = [i.created, i.edgeVersion ? 'Edge ' + i.edgeVersion : '', i.itemCount ? F('{0} Dateien', i.itemCount) : '',
+        i.extensions ? T('mit Extension-Paketen') : '', i.note && !i.manifest ? F('Manifest nicht gelesen: {0}', i.note) : ''].filter(Boolean).join(' · ');
+      tr.appendChild(srcTd);
+
+      const profTd = document.createElement('td');
+      const pi = document.createElement('input');
+      pi.type = 'text'; pi.value = b.profile || 'Default'; pi.placeholder = 'Default';
+      pi.addEventListener('change', () => { b.profile = pi.value.trim() || 'Default'; pi.value = b.profile; refresh(); });
+      profTd.appendChild(pi); tr.appendChild(profTd);
+
+      const userTd = document.createElement('td');
+      const ui = document.createElement('input');
+      ui.type = 'text'; ui.value = b.user || '';
+      ui.disabled = !firstlogon;
+      ui.placeholder = firstlogon ? T('leer = Benutzer der ersten Anmeldung') : T('wer die Verknüpfung startet');
+      ui.addEventListener('change', () => { b.user = ui.value.trim(); refresh(); });
+      userTd.appendChild(ui); tr.appendChild(userTd);
+
+      const actTd = document.createElement('td');
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'btn small'; del.textContent = '✕'; del.title = T('Entfernen');
+      del.addEventListener('click', () => { state.edge.items.splice(state.edge.items.indexOf(b), 1); renderEdge(); refresh(); });
+      actTd.appendChild(del); tr.appendChild(actTd);
+      tbody.appendChild(tr);
+    }
+  }
+
   function fmtSize(n) {
     if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
     return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
@@ -1801,7 +1989,9 @@
         d: state.drivers.items.some((d) => d.enabled && d.dest !== 'winpe') ? T(state.drivers.phase === 'setup' ? 'Phase 1' : 'Phase 2') : T('Windows Setup') },
       { on: state.files.items.some((f) => f.enabled), k: T('Eigene Dateien'), v: state.files.items.filter((f) => f.enabled).length, d: T('im Archiv') },
       { on: state.profiles.enabled && Templates.activeProfiles(state).length > 0, k: T('Profile'), v: Templates.activeProfiles(state).length,
-        d: T(Templates.moduleList(state, 'setup').some((m) => /Restore-Profile/.test(m[0])) ? 'Phase 1 + 2' : 'Phase 2') }
+        d: T(Templates.moduleList(state, 'setup').some((m) => /Restore-Profile/.test(m[0])) ? 'Phase 1 + 2' : 'Phase 2') },
+      { on: Templates.activeEdgeBackups(state).length > 0, k: T('Edge-Backups'), v: Templates.activeEdgeBackups(state).length,
+        d: T(state.edge.mode === 'firstlogon' ? 'Phase 2' : 'Verknüpfung') }
     ];
     cards.innerHTML = '';
     data.forEach((c) => {
@@ -1931,6 +2121,7 @@
       $('#badgeDrivers').textContent = state.drivers.items.filter((d) => d.enabled).length;
       $('#badgeFiles').textContent = state.files.items.filter((f) => f.enabled).length;
       $('#badgeProfiles').textContent = state.profiles.items.filter((p) => p.enabled).length;
+      $('#badgeEdge').textContent = state.edge.items.filter((b) => b.enabled).length;
       const rel = Templates.relFromRoot(state.paths.installRoot);
       $('#officeSetupPath').textContent = '$OEM$\\$1\\' + rel + '\\Office\\setup.exe';
       $('#filesTargetPath').textContent = state.paths.installRoot.replace(/\\+$/, '') + '\\Files';
@@ -2021,7 +2212,7 @@
   function renderAll() {
     syncInputs();
     I18n.apply();
-    renderApps(); renderTweaks(); renderBloat(); renderFeatures(); renderDrivers(); renderFiles(); renderProfiles(); renderOfficeSummary(); renderUnattend();
+    renderApps(); renderTweaks(); renderBloat(); renderFeatures(); renderDrivers(); renderFiles(); renderProfiles(); renderEdge(); renderOfficeSummary(); renderUnattend();
     renderIsoSource();
     renderAnswerLists();
     refresh();
@@ -2062,6 +2253,13 @@
   async function importFile(file, opts) {
     opts = opts || {};
     const name = file.name;
+
+    /* Edge-Profil-Backup (EdgeBackup_<PC>_<Profil>_<Zeit>.zip/.7z) - ebenso vor den Binaerdateien */
+    if (Importers.isEdgeBackupName(name)) {
+      await addEdgeBackup(file, opts.handle ? await rememberSource(opts.handle, 'file') : null);
+      renderSourceBar(); renderEdge(); refresh();
+      return;
+    }
 
     /* Win-ProfileKit-Profil (ZIP) - vor den Binaerdateien, sonst landet es unter "Eigene Dateien" */
     if (/\.pkprofile$/i.test(name)) {
@@ -2212,6 +2410,8 @@
     clone.profiles.exePresent = false;
     delete clone.profiles.exeVersion;
     clone.profiles.items.forEach((p) => { p.blobPresent = false; });
+    clone.edge.items.forEach((b) => { b.blobPresent = false; });
+    delete clone.edge.exeVersion;
     /* Treiberdateien gehoeren nicht in die Projektdatei - auch nicht als Liste. */
     clone.drivers.items.forEach((d, i) => {
       const n = (state.drivers.items[i].files || []).filter((f) => f.blob).length || state.drivers.items[i].missing || 0;
@@ -2265,6 +2465,15 @@
         id: String(m.id || ''), name: String(m.name || m.id || ''), wingetId: String(m.wingetId || ''), keyfiles: !!m.keyfiles
       })) : [],
       blob: null, blobPresent: false, src: validSrc(p.src)
+    }));
+    state.edge.mode = state.edge.mode === 'firstlogon' ? 'firstlogon' : 'shortcut';
+    state.edge.exe = null;
+    state.edge.exeVersion = null;
+    state.edge.exeName = String(state.edge.exeName || '');
+    state.edge.items = (state.edge.items || []).map((b) => ({
+      name: String(b.name || 'EdgeBackup.zip'), profile: String(b.profile || 'Default'), user: String(b.user || ''),
+      enabled: b.enabled !== false, info: b.info && typeof b.info === 'object' ? b.info : null,
+      blob: null, blobPresent: false, src: validSrc(b.src)
     }));
     state.drivers.items = (state.drivers.items || []).map((d) => ({
       name: d.name || 'Treiber', dest: d.dest === 'winpe' ? 'winpe' : 'pnp', models: d.models || '',
@@ -2411,12 +2620,14 @@
     const pr = state.profiles;
     if (pr.exeSrc && !pr.exe) list.push({ item: pr, src: pr.exeSrc, name: 'profilekit.exe', kind: 'exe' });
     pr.items.forEach((p) => { if (p.src && !p.blob) list.push({ item: p, src: p.src, name: Templates.profileFile(p), kind: 'profile' }); });
+    state.edge.items.forEach((b) => { if (b.src && !b.blob) list.push({ item: b, src: b.src, name: b.name, kind: 'edge' }); });
     return list;
   }
 
   async function attachSource(p, file) {
     if (p.kind === 'exe') await setProfileExe(file, p.src);
     else if (p.kind === 'profile') await applyProfileFile(p.item, file);
+    else if (p.kind === 'edge') await applyEdgeFile(p.item, file);
     else { p.item.blob = file; p.item.blobPresent = true; }
   }
 
@@ -2448,7 +2659,7 @@
       sourcesBusy = false;
     }
     renderSourceBar();
-    renderFiles(); renderProfiles(); refresh();
+    renderFiles(); renderProfiles(); renderEdge(); refresh();
     return res;
   }
 
@@ -2744,6 +2955,7 @@
   function missingBinaries() {
     const out = [];
     state.files.items.filter((f) => f.enabled && !f.blob).forEach((f) => out.push(f.name));
+    Templates.activeEdgeBackups(state).filter((b) => !b.blob).forEach((b) => out.push(b.name));
     if (state.drivers.enabled) {
       state.drivers.items.filter((d) => d.enabled && d.missing && !driverStats(d).count)
         .forEach((d) => out.push(F('Treiber „{0}“', d.name)));
@@ -3459,6 +3671,26 @@
       if (!/\.exe$/i.test(f.name)) { toast(T('Bitte profilekit.exe wählen.'), 'err'); return; }
       await setProfileExe(f, null);
       renderSourceBar(); renderProfiles(); refresh();
+    });
+
+    /* Edge-Profil-Backups */
+    $('#btnEdgeAdd').addEventListener('click', () => (hasPickers ? pickEdgeBackups() : $('#edgeInput').click()));
+    $('#btnEdge7zip').addEventListener('click', addEdge7zip);
+    $('#edgeInput').addEventListener('change', async (e) => {
+      for (const f of Array.from(e.target.files)) await addEdgeBackup(f);
+      e.target.value = '';
+      renderEdge(); refresh();
+    });
+    $('#edgeMode').addEventListener('change', () => renderEdge());
+    $('#btnEdgeExe').addEventListener('click', () => $('#edgeExeInput').click());
+    $('#edgeExeInput').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (f) await setEdgeSevenZip(f);
+    });
+    $('#btnEdgeExeClear').addEventListener('click', () => {
+      state.edge.exe = null; state.edge.exeName = ''; state.edge.exeVersion = null;
+      renderEdge(); refresh();
     });
 
     $('#filesInput').addEventListener('change', async (e) => {
