@@ -521,8 +521,11 @@ das Backup.</p>
   <dd><code>Restore-EdgeBackup.ps1</code> spielt jedes Backup ohne Rückfrage zurück und legt den Profilordner an, wenn Edge ihn
   noch nicht hat. <b>Zielbenutzer leer</b>: der Benutzer der ersten Anmeldung – läuft Phase 2 als SYSTEM, wird der angemeldete
   Benutzer ermittelt. <b>Mit Zielbenutzer</b>: dessen Profil muss es schon geben (das Konto hat sich einmal angemeldet);
-  dafür sind Administratorrechte nötig. Geeignet, wenn Tabs und Sitzung sofort da sein sollen; ob die Extension-Daten
-  erhalten bleiben, hängt davon ab, dass die Synchronisierung später genau diese Erweiterungen installiert.</dd>
+  dafür sind Administratorrechte nötig. Einstellungen und Daten der Erweiterungen (<code>Local Extension Settings</code>,
+  <code>IndexedDB</code> …) bleiben erhalten und greifen, sobald die Synchronisierung dieselben Erweiterungen installiert hat.
+  Die <b>Extension-Pakete</b> (Ordner <code>Extensions</code>) lässt dieser Modus aus: Edge löscht Pakete nicht installierter
+  Erweiterungen beim nächsten Start ohnehin, die Synchronisierung lädt sie neu aus dem Store. Erweiterungen, die nicht aus einem
+  Store stammen (entpackt geladen), kommen deshalb nur mit der Verknüpfung zurück.</dd>
 </dl>
 
 <h3>Hinweise</h3>
@@ -1280,8 +1283,11 @@ The Edge account sync brings favorites, passwords, history and the <i>list</i> o
   <dd><code>Restore-EdgeBackup.ps1</code> restores every backup without asking and creates the profile folder if Edge does not have
   it yet. <b>Target user empty</b>: the user of the first sign-in – if phase 2 runs as SYSTEM, the signed-in user is determined.
   <b>With a target user</b>: their profile has to exist already (the account has signed in once); this needs administrator
-  rights. Suitable when tabs and session should be there right away; whether the extension data survives depends on the sync
-  later installing exactly these extensions.</dd>
+  rights. Settings and data of the extensions (<code>Local Extension Settings</code>, <code>IndexedDB</code> …) are kept and take
+  effect once the sync has installed the same extensions. This mode skips the <b>extension packages</b> (folder
+  <code>Extensions</code>): Edge deletes the packages of extensions that are not installed at its next start anyway, and the sync
+  downloads them again from the store. Extensions that do not come from a store (loaded unpacked) therefore only come back via the
+  shortcut.</dd>
 </dl>
 
 <h3>Notes</h3>

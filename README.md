@@ -404,7 +404,7 @@ $OEM$\$1\Install\
 | Modus | Wirkung |
 |---|---|
 | Verknüpfung (Voreinstellung) | Phase 2 kopiert Backups und Skript nach `C:\ProgramData\OEM-Setup\EdgeBackup` und legt auf dem öffentlichen Desktop **Edge-Profil wiederherstellen** an. Der Benutzer meldet sich in Edge an, lässt die Erweiterungen synchronisieren und startet dann die Verknüpfung – so wie im Original vorgesehen, denn die Einstellungen liegen je Extension-ID. |
-| Sofort in Phase 2 | Spielt jedes Backup vor dem ersten Start von Edge ohne Rückfrage ins Zielprofil zurück (legt den Profilordner an). Zielbenutzer wie bei Win-ProfileKit: leer = Benutzer der ersten Anmeldung, sonst ein Konto, das sich schon einmal angemeldet hat. |
+| Sofort in Phase 2 | Spielt jedes Backup vor dem ersten Start von Edge ohne Rückfrage ins Zielprofil zurück (legt den Profilordner an). Die Extension-Pakete (`Extensions`) lässt es aus – Edge löscht Pakete nicht installierter Erweiterungen beim Start, die Synchronisierung lädt sie neu; Einstellungen und Daten der Erweiterungen bleiben erhalten. Zielbenutzer wie bei Win-ProfileKit: leer = Benutzer der ersten Anmeldung, sonst ein Konto, das sich schon einmal angemeldet hat. |
 
 `Restore-EdgeProfile.ps1` ist eigenständig (auch von Hand nutzbar: `-Archive`, `-ProfileName`,
 `-LocalAppData`, `-SevenZipPath`, `-Force`) und sichert vor dem Überschreiben nach

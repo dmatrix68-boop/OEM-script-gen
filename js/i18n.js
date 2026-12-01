@@ -1210,8 +1210,8 @@
     '{0} fehlt – nicht in der Projektdatei, bitte neu wählen': '{0} missing – not in the project file, please choose it again',
     '7-Zip kommt über die Anwendungen (winget 7zip.7zip).': '7-Zip comes through the applications (winget 7zip.7zip).',
     'kein 7-Zip mitgeliefert – für .zip-Backups nicht nötig': 'no 7-Zip shipped – not needed for .zip backups',
-    'Wird in Phase 2 vor dem ersten Start von Edge zurückgespielt. Extension-Einstellungen passen nur, wenn die Konto-Synchronisierung später dieselben Erweiterungen installiert.':
-      'Restored in phase 2 before Edge starts for the first time. Extension settings only match if the account sync later installs the same extensions.',
+    'Wird in Phase 2 vor dem ersten Start von Edge zurückgespielt – ohne die Extension-Pakete, die bringt die Konto-Synchronisierung. Deren Einstellungen greifen, sobald sie dieselben Erweiterungen installiert hat.':
+      'Restored in phase 2 before Edge starts for the first time – without the extension packages, which come through the account sync. Their settings take effect once it has installed the same extensions.',
     'Legt auf dem öffentlichen Desktop die Verknüpfung „Edge-Profil wiederherstellen“ an. Erst im Edge-Konto anmelden, Erweiterungen synchronisieren lassen, dann die Verknüpfung starten.':
       'Creates the shortcut "Restore Edge profile" on the public desktop. Sign in to the Edge account first, let the extensions sync, then start the shortcut.',
     'Keine Edge-Backups hinzugefügt.': 'No Edge backups added.',

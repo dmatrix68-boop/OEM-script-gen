@@ -391,7 +391,7 @@ $OEM$\$1\Install\
 | Mode | Effect |
 |---|---|
 | Shortcut (default) | Phase 2 copies the backups and the script to `C:\ProgramData\OEM-Setup\EdgeBackup` and creates **Restore Edge profile** on the public desktop. The user signs in to Edge, lets the extensions sync and then starts the shortcut – as the original intends, because the settings are stored per extension ID. |
-| Right away in phase 2 | Restores every backup into the target profile without asking, before Edge starts for the first time (creates the profile folder). Target user as with Win-ProfileKit: empty = user of the first sign-in, otherwise an account that has signed in once. |
+| Right away in phase 2 | Restores every backup into the target profile without asking, before Edge starts for the first time (creates the profile folder). It skips the extension packages (`Extensions`) – Edge deletes the packages of extensions that are not installed at its start, the sync downloads them again; settings and data of the extensions are kept. Target user as with Win-ProfileKit: empty = user of the first sign-in, otherwise an account that has signed in once. |
 
 `Restore-EdgeProfile.ps1` stands alone (also usable by hand: `-Archive`, `-ProfileName`,
 `-LocalAppData`, `-SevenZipPath`, `-Force`) and saves the previous state to

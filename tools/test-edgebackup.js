@@ -185,6 +185,7 @@ function state() {
   const mod = byPath.get('$OEM$/$1/Install/Modules/Restore-EdgeBackup.ps1').data;
   check(/CreateShortcut/.test(mod) && /CommonDesktopDirectory/.test(mod) && /OEM-Setup\\EdgeBackup/.test(mod), 'Verknuepfung auf dem oeffentlichen Desktop, Kopie nach ProgramData');
   check(!/-ProfileName/.test(mod), 'kein sofortiges Zurueckspielen');
+  check(/\[switch\]\$SkipExtensionPackages/.test(helper.data) && /-ieq 'Extensions'/.test(helper.data), 'Skript: -SkipExtensionPackages laesst den Ordner Extensions aus');
 
   st.edge.exe = new Blob(['MZ']); st.edge.exeName = '7za.exe';
   byPath = new Map(T.build(st).map((f) => [f.path, f]));
@@ -196,7 +197,7 @@ function state() {
   st.edge.mode = 'firstlogon';
   byPath = new Map(T.build(st).map((f) => [f.path, f]));
   const mod2 = byPath.get('$OEM$/$1/Install/Modules/Restore-EdgeBackup.ps1').data;
-  check(/-ProfileName \$b\.Profile -LocalAppData \$lad -Force -NoPause/.test(mod2), 'Aufruf mit -Force -NoPause');
+  check(/-ProfileName \$b\.Profile -LocalAppData \$lad -SkipExtensionPackages -Force -NoPause/.test(mod2), 'Aufruf mit -SkipExtensionPackages -Force -NoPause');
   check(/File = 'EdgeBackup_PC1_Profile 1_2026-07-11_090000\.7z'; Profile = 'Profile 1'; User = 'x'/.test(mod2), 'fester Zielbenutzer');
   check(/ProfileList/.test(mod2) && /-split '\\\\'/.test(mod2), 'Profilpfad ueber ProfileList, angemeldeter Benutzer');
   check(!/CreateShortcut/.test(mod2), 'keine Verknuepfung');
