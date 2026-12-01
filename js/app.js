@@ -1499,7 +1499,7 @@
     exeInfo.style.color = !state.edge.exe && state.edge.exeName ? 'var(--warn)' : '';
     $('#btnEdgeExeClear').hidden = !state.edge.exe && !state.edge.exeName;
     $('#edgeModeHint').textContent = firstlogon
-      ? T('Wird in Phase 2 vor dem ersten Start von Edge zurückgespielt. Extension-Einstellungen passen nur, wenn die Konto-Synchronisierung später dieselben Erweiterungen installiert.')
+      ? T('Wird in Phase 2 vor dem ersten Start von Edge zurückgespielt – ohne die Extension-Pakete, die bringt die Konto-Synchronisierung. Deren Einstellungen greifen, sobald sie dieselben Erweiterungen installiert hat.')
       : T('Legt auf dem öffentlichen Desktop die Verknüpfung „Edge-Profil wiederherstellen“ an. Erst im Edge-Konto anmelden, Erweiterungen synchronisieren lassen, dann die Verknüpfung starten.');
 
     const tbody = $('#edgeTable tbody');

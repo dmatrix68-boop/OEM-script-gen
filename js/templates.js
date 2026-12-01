@@ -3228,6 +3228,7 @@ param(
     [Alias('Profile')][string]$ProfileName,
     [string]$LocalAppData = $env:LOCALAPPDATA,
     [string]$SevenZipPath,
+    [switch]$SkipExtensionPackages,
     [switch]$Force,
     [switch]$NoPause
 )
@@ -3399,6 +3400,14 @@ function Restore-EdgeBackup {
         New-Item -ItemType Directory -Path $safety -Force | Out-Null
         $count = 0
         foreach ($item in @(Get-ChildItem -LiteralPath $src -Force)) {
+            <#  Extension-Pakete in ein Profil, in dem die Erweiterungen noch nicht
+                installiert sind: Edge loescht sie beim naechsten Start wieder (nicht
+                registriert). Die Synchronisierung laedt sie neu; Einstellungen und
+                Daten (Local Extension Settings, IndexedDB ...) bleiben erhalten. #>
+            if ($SkipExtensionPackages -and $item.PSIsContainer -and $item.Name -ieq 'Extensions') {
+                Write-Msg 'uebersprungen: Extensions (Pakete kommen ueber die Konto-Synchronisierung)'
+                continue
+            }
             $dest = Join-Path $profilePath $item.Name
             if (Test-Path -LiteralPath $dest) {
                 $keep = Join-Path $safety $item.Name
@@ -3526,7 +3535,8 @@ foreach ($b in $backups) {
 
     Write-Log ('Edge-Backup ' + $b.File + ' -> ' + $user + ' (Profil ' + $b.Profile + ')') -Level Step
     try {
-        $out = & $helper -Archive $file -ProfileName $b.Profile -LocalAppData $lad -Force -NoPause *>&1
+        <# Vor der Synchronisierung sind die Erweiterungen nicht installiert - ihre Pakete loescht Edge beim Start #>
+        $out = & $helper -Archive $file -ProfileName $b.Profile -LocalAppData $lad -SkipExtensionPackages -Force -NoPause *>&1
         foreach ($line in @($out)) {
             $text = [string]$line
             if ($text.Trim()) { Write-Log ('  ' + $text) }
