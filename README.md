@@ -365,8 +365,16 @@ Programmen und Windows auf einem Referenzsystem als Profil (`profilekit collect 
 $OEM$\$1\Install\
 ├─ ProfileKit\profilekit.exe
 ├─ ProfileKit\Profiles\<Profil>.pkprofile
+├─ ProfileKit\7-Zip\7z.exe          (nur bei 7z-Profilen mit mitgeliefertem 7zr.exe/7za.exe)
 └─ Modules\Restore-Profile-P1.ps1, Restore-Profile.ps1
 ```
+
+Profile aus `profilekit … --7z` sind 7z-Archive (LZMA2, gleiche Endung `.pkprofile`, meist
+deutlich kleiner). Der Generator liest beide Formate selbst; auf dem Zielrechner braucht
+`profilekit.exe` für 7z-Profile aber 7-Zip. Es sucht zuerst `7-Zip\7z.exe` neben sich – dorthin
+kommt das eigenständige 7zr.exe/7za.exe, das auch das Edge-Modul nutzt (ein umbenanntes 7zr.exe
+genügt, 7z.dll ist nicht nötig). Ohne diese Datei übernimmt der Generator 7-Zip in die
+Anwendungen; das reicht für Phase 2, für die Windows-Einstellungen in Phase 1 kommt es zu spät.
 
 | Modul | Phase | Wirkung |
 |---|---|---|
