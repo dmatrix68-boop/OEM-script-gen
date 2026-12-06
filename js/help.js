@@ -452,7 +452,11 @@ Referenz-VM. Die <a data-help="apps">Anwendungen</a> installieren die Programme,
 <h3>Ablauf</h3>
 <ol>
   <li>Auf dem Referenzsystem ein Profil erfassen, z.&nbsp;B. <code>profilekit collect --out D:\\Profile --zip</code> oder
-  <code>profilekit capture … --zip</code> – es entsteht eine <code>.pkprofile</code>-Datei.</li>
+  <code>profilekit capture … --zip</code> – es entsteht eine <code>.pkprofile</code>-Datei. Mit <code>--7z</code> ist sie
+  ein 7z-Archiv (meist deutlich kleiner); der Generator liest beide Formate. Zum Entpacken braucht profilekit.exe
+  auf dem Zielrechner dann 7-Zip: <b>7-Zip mitliefern</b> legt das eigenständige 7zr.exe/7za.exe (dasselbe wie im
+  <a data-help="edge">Edge-Modul</a>) als <code>ProfileKit\\7-Zip\\7z.exe</code> neben profilekit.exe – nur so klappen
+  auch die Windows-Einstellungen in Phase 1. Sonst kommt 7-Zip über die Anwendungen (winget), rechtzeitig für Phase 2.</li>
   <li>Hier <b>profilekit.exe wählen</b> – aus dem Paket <code>profilekit-cli-&lt;Version&gt;-win-x64.zip</code> unter
   <a href="https://github.com/dmatrix68-boop/Win-ProfileKit/releases/latest" target="_blank" rel="noopener">Win-ProfileKit-Releases</a>
   (eine einzelne Datei ohne .NET-Installation; die gewählte Version wird angezeigt) – und die Profile hinzufügen.
@@ -1217,7 +1221,11 @@ Installers can be run with silent parameters.</p>
 <h3>Workflow</h3>
 <ol>
   <li>Capture a profile on the reference system, e.g. <code>profilekit collect --out D:\\Profiles --zip</code> or
-  <code>profilekit capture … --zip</code> – this creates a <code>.pkprofile</code> file.</li>
+  <code>profilekit capture … --zip</code> – this creates a <code>.pkprofile</code> file. With <code>--7z</code> it is a
+  7z archive (usually much smaller); the generator reads both formats. To unpack it, profilekit.exe then needs 7-Zip on
+  the target computer: <b>Ship 7-Zip</b> puts the standalone 7zr.exe/7za.exe (the same one as in the
+  <a data-help="edge">Edge module</a>) as <code>ProfileKit\\7-Zip\\7z.exe</code> next to profilekit.exe – only then do
+  the Windows settings in phase 1 work too. Otherwise 7-Zip comes through the applications (winget), in time for phase 2.</li>
   <li><b>Choose profilekit.exe</b> here – from the package <code>profilekit-cli-&lt;version&gt;-win-x64.zip</code> on
   <a href="https://github.com/dmatrix68-boop/Win-ProfileKit/releases/latest" target="_blank" rel="noopener">Win-ProfileKit releases</a>
   (a single file without a .NET installation; the chosen version is shown) – and add the profiles. For a new release,

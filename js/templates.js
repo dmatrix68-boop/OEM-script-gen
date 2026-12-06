@@ -4380,6 +4380,10 @@ Write-Host ''
       else add(pk + (en ? 'PUT-profilekit.exe-HERE.txt' : 'HIER-profilekit.exe-ABLEGEN.txt'), toCRLF(en
         ? 'Copy profilekit.exe (Win-ProfileKit release, package profilekit-cli-<version>-win-x64.zip:\nhttps://github.com/dmatrix68-boop/Win-ProfileKit/releases/latest) into this folder\nand delete this note.\n'
         : 'profilekit.exe (Win-ProfileKit-Release, Paket profilekit-cli-<Version>-win-x64.zip:\nhttps://github.com/dmatrix68-boop/Win-ProfileKit/releases/latest) in diesen Ordner kopieren\nund diese Hinweisdatei loeschen.\n'));
+      /* 7z-Profile: profilekit.exe sucht 7-Zip zuerst in 7-Zip\7z.exe neben sich - dorthin
+         das eigenstaendige 7zr.exe/7za.exe des Edge-Moduls (reicht fuer 7z, ohne 7z.dll).
+         Nur so lassen sich die Windows-Einstellungen schon in Phase 1 anwenden. */
+      if (activeProfiles(st).some((p) => p.format === '7z') && st.edge && st.edge.exe) add(pk + '7-Zip/7z.exe', st.edge.exe, true);
       activeProfiles(st).forEach((p) => {
         if (p.blob) add(pk + 'Profiles/' + profileFile(p), p.blob, true);
         else add(pk + 'Profiles/' + profileFile(p) + (en ? '.MISSING.txt' : '.FEHLT.txt'), toCRLF(en

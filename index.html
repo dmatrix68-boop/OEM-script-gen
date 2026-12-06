@@ -463,6 +463,12 @@
           <button class="btn" id="btnProfilesPackages" data-i18n="profile-pakete-uebernehmen">winget-Pakete in die Anwendungen übernehmen</button>
           <span class="hint" data-i18n="profile-nur-zip">Profile und profilekit.exe werden nur im ZIP mitgeliefert, nicht in der Projektdatei gespeichert.</span>
         </div>
+        <div class="row wrap mt-s" id="profiles7zRow" hidden>
+          <button class="btn" id="btnProfiles7zExe" data-i18n="edge-7zip-mitliefern">7-Zip mitliefern (7zr.exe / 7za.exe)</button>
+          <button class="btn" id="btnProfiles7zip" data-i18n="edge-7zip-uebernehmen" hidden>7-Zip in die Anwendungen übernehmen</button>
+          <span class="hint" id="profiles7zInfo"></span>
+        </div>
+        <p class="hint" id="profiles7zHint" style="color:var(--warn)"></p>
         <label class="switch mt-s"><input type="checkbox" id="profilesPhase1Windows"><span></span><span data-i18n="profile-phase1-windows">Windows-Einstellungen der Profile in Phase 1 ins Default-Profil schreiben</span></label>
         <div class="table-wrap">
           <table class="tbl" id="profilesTable">

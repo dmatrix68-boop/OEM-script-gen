@@ -644,7 +644,9 @@
 
   /* ---------- Win-ProfileKit-Profile (.pkprofile) ---------- */
 
-  /*  Ein .pkprofile ist ein ZIP mit profile.json im Wurzelverzeichnis. Fuer die
+  /*  Ein .pkprofile ist ein ZIP - oder seit profilekit "--7z" ein 7z-Archiv
+      (LZMA2, -mx9, solid; gleiche Endung, erkannt an der Signatur) - mit
+      profile.json im Wurzelverzeichnis. Fuer die
       Anzeige und die winget-Pakete reicht dieser eine Eintrag: das Zentralverzeichnis
       wird von hinten gesucht, der Eintrag gezielt gelesen und - bei Methode 8 -
       ueber DecompressionStream('deflate-raw') entpackt. Das Archiv selbst kommt
@@ -683,9 +685,15 @@
   }
 
   /*  Liefert die Eckdaten eines Profils: Name, Quelle und Module (mit winget-ID).
-      Windows-Module (windows.*) gehen in Phase 1 ins Default-Profil. */
+      Windows-Module (windows.*) gehen in Phase 1 ins Default-Profil.
+      format: 'zip' oder '7z' - ein 7z-Profil braucht auf dem Zielrechner 7-Zip. */
   async function parsePkProfile(bytes) {
-    const raw = await readZipEntry(bytes, 'profile.json');
+    const is7z = bytes.length >= 6 && bytes[0] === 0x37 && bytes[1] === 0x7A && bytes[2] === 0xBC &&
+      bytes[3] === 0xAF && bytes[4] === 0x27 && bytes[5] === 0x1C;
+    /* 7z: profile.json steht hinter allen Moduldateien - das Archiv liegt ganz im Speicher */
+    const raw = is7z
+      ? await (await sevenZipIndex(new Blob([bytes]), { maxPack: Infinity })).read('profile.json')
+      : await readZipEntry(bytes, 'profile.json');
     if (!raw) throw new Error('profile.json fehlt – kein Win-ProfileKit-Profil');
     let text = new TextDecoder('utf-8').decode(raw);
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
@@ -699,6 +707,7 @@
     })).filter((x) => x.id);
     const src = pick(m, 'source', 'Source') || {};
     return {
+      format: is7z ? '7z' : 'zip',
       name: String(pick(m, 'name', 'Name') || 'Profil'),
       sourceUser: String(pick(src, 'userName', 'UserName') || ''),
       sourceMachine: String(pick(src, 'machine', 'Machine') || ''),
@@ -805,18 +814,43 @@
       den Header (bei 7-Zip meist selbst LZMA-komprimiert) mit allen Dateinamen
       und einzelne Dateien aus Ordnern mit LZMA, LZMA2 oder ohne Kompression.
       Verschluesselte Archive und Filterketten (BCJ ...) werden nicht entpackt.
-      Entpackt wird nur bis zum Ende der gesuchten Datei, hoechstens 32 MB -
-      LZMA schafft im Browser einige MB je Sekunde. */
+      Entpackt wird nur bis zum Ende der gesuchten Datei - LZMA schafft im
+      Browser rund 50 MB je Sekunde. Win-ProfileKit packt .pkprofile genauso
+      (-mx9, solid); profile.json steht dort als letzter Eintrag hinter allen
+      Moduldateien. Daher haelt der Decoder nur ein Fenster in Groesse des
+      Woerterbuchs (bei -mx9 64 MB) und nicht die ganze Ausgabe. */
 
-  const SEVENZ_MAX_PACK = 64 * 1048576;
-  const SEVENZ_MAX_OUT = 32 * 1048576;
+  const SEVENZ_MAX_PACK = 64 * 1048576;     // gepackte Daten je Ordner (Standard, s. sevenZipIndex)
+  const SEVENZ_MAX_WINDOW = 256 * 1048576;  // Fenster bzw. gesuchte Datei
+
+  function pow2AtLeast(n) {
+    let w = 4096;
+    while (w < n) w *= 2;
+    return w;
+  }
 
   /* LZMA-Decoder nach LzmaSpec.cpp (Igor Pavlov, Public Domain). Die Ausgabe ist
-     zugleich das Woerterbuch; LZMA2 ruft decode() je Block auf. */
+     zugleich das Woerterbuch - ein Ringpuffer (Laenge 2^n), pos zaehlt absolut.
+     LZMA2 ruft decode() je Block auf. */
   function LzmaDecoder(out) {
     this.out = out;
+    this.mask = out.length - 1;
     this.pos = 0;
+    this.start = 0;   // Position des letzten Woerterbuch-Resets (LZMA2)
   }
+  /* unkomprimierte Bytes (LZMA2-Kopierblock) ins Fenster */
+  LzmaDecoder.prototype.put = function (bytes) {
+    const out = this.out, mask = this.mask, n = bytes.length;
+    for (let i = Math.max(0, n - out.length); i < n; i++) out[(this.pos + i) & mask] = bytes[i];
+    this.pos += n;
+  };
+  /* Bytes [start, end) aus dem Fenster - muessen noch darin liegen */
+  LzmaDecoder.prototype.extract = function (start, end) {
+    if (end > this.pos || this.pos - start > this.out.length) throw new Error('7z: Fenster zu klein');
+    const res = new Uint8Array(end - start);
+    for (let i = 0; i < res.length; i++) res[i] = this.out[(start + i) & this.mask];
+    return res;
+  };
   LzmaDecoder.prototype.setProps = function (lc, lp, pb) {
     if (lc > 8 || lp > 4 || pb > 4) throw new Error('7z: ungueltige LZMA-Eigenschaften');
     this.lc = lc; this.lp = lp; this.pb = pb;
@@ -884,18 +918,18 @@
   };
   /* Dekodiert, bis die Ausgabe 'end' erreicht oder die Endmarke kommt. */
   LzmaDecoder.prototype.decode = function (end) {
-    const out = this.out;
+    const out = this.out, mask = this.mask, win = out.length;
     const pbMask = (1 << this.pb) - 1, lpMask = (1 << this.lp) - 1;
     while (this.pos < end) {
-      const posState = this.pos & pbMask;
+      const posState = (this.pos - this.start) & pbMask;
       let state = this.state;
       if (!this.bit(this.isMatch, (state << 4) + posState)) {
-        const prev = this.pos > 0 ? out[this.pos - 1] : 0;
-        const base = 0x300 * (((this.pos & lpMask) << this.lc) + (prev >>> (8 - this.lc)));
+        const prev = this.pos > this.start ? out[(this.pos - 1) & mask] : 0;
+        const base = 0x300 * ((((this.pos - this.start) & lpMask) << this.lc) + (prev >>> (8 - this.lc)));
         let sym = 1;
         if (state >= 7) {
-          if (this.rep0 >= this.pos) throw new Error('7z: ungueltige Distanz');
-          let matchByte = out[this.pos - this.rep0 - 1];
+          if (this.rep0 >= this.pos - this.start) throw new Error('7z: ungueltige Distanz');
+          let matchByte = out[(this.pos - this.rep0 - 1) & mask];
           while (sym < 0x100) {
             const mb = (matchByte >>> 7) & 1;
             matchByte <<= 1;
@@ -905,17 +939,18 @@
           }
         }
         while (sym < 0x100) sym = (sym << 1) | this.bit(this.literal, base + sym);
-        out[this.pos++] = sym - 0x100;
+        out[this.pos & mask] = sym - 0x100;
+        this.pos++;
         this.state = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
         continue;
       }
       let len;
       if (this.bit(this.isRep, state)) {
-        if (this.pos === 0) throw new Error('7z: ungueltige Daten');
+        if (this.pos === this.start) throw new Error('7z: ungueltige Daten');
         if (!this.bit(this.isRepG0, state)) {
           if (!this.bit(this.isRep0Long, (state << 4) + posState)) {
             this.state = state < 7 ? 9 : 11;
-            out[this.pos] = out[this.pos - this.rep0 - 1];
+            out[this.pos & mask] = out[(this.pos - this.rep0 - 1) & mask];
             this.pos++;
             continue;
           }
@@ -948,11 +983,11 @@
         }
         this.rep0 = dist;
       }
-      if (this.rep0 >= this.pos) throw new Error('7z: ungueltige Distanz');
+      if (this.rep0 >= this.pos - this.start || this.rep0 >= win) throw new Error('7z: ungueltige Distanz');
       len += 2;
       const stop = Math.min(end, this.pos + len);
       let src = this.pos - this.rep0 - 1;
-      while (this.pos < stop) out[this.pos++] = out[src++];
+      while (this.pos < stop) { out[this.pos & mask] = out[src & mask]; this.pos++; src++; }
     }
   };
 
@@ -961,32 +996,38 @@
     return { lc: byte % 9, lp: Math.floor(byte / 9) % 5, pb: Math.floor(byte / 45) };
   }
 
-  function unpackLzma(packed, propsBytes, outSize) {
-    const out = new Uint8Array(outSize);
-    const d = new LzmaDecoder(out);
+  /* Woerterbuchgroesse aus den Coder-Eigenschaften (LZMA: Bytes 1-4, LZMA2: ein Byte) */
+  function lzmaDictSize(c) {
+    const pr = c.props || [];
+    if (c.id === '030101') return pr.length >= 5 ? (pr[1] | (pr[2] << 8) | (pr[3] << 16)) + pr[4] * 16777216 : 1 << 24;
+    const b = pr.length ? pr[0] : 40;
+    return b >= 40 ? 0xFFFFFFFF : (2 | (b & 1)) * Math.pow(2, (b >>> 1) + 11);
+  }
+
+  function unpackLzma(packed, propsBytes, d, outSize) {
     const pr = lzmaProps(propsBytes[0]);
     d.setProps(pr.lc, pr.lp, pr.pb);
     d.resetState();
     d.initRange(packed, 0);
     d.decode(outSize);
-    return out;
   }
 
-  function unpackLzma2(packed, outSize) {
-    const out = new Uint8Array(outSize);
-    const d = new LzmaDecoder(out);
+  function unpackLzma2(packed, d, outSize) {
     let p = 0, needProps = true;
     while (d.pos < outSize) {
       if (p >= packed.length) throw new Error('7z: Daten zu kurz');
       const c = packed[p++];
       if (c === 0) break;
+      /* 1 und Modus 3: Woerterbuch-Reset - Positionen zaehlen ab hier (7-Zip setzt ihn
+         mit mehreren Threads an jeder Blockgrenze) */
+      if (c === 1 || (c >= 0xE0)) d.start = d.pos;
       if (c === 1 || c === 2) {
         /* unkomprimierter Block */
         const size = ((packed[p] << 8) | packed[p + 1]) + 1;
         p += 2;
-        const n = Math.min(size, outSize - d.pos);
-        out.set(packed.subarray(p, p + n), d.pos);
-        d.pos += n; p += size;
+        if (p + size > packed.length) throw new Error('7z: Daten zu kurz');
+        d.put(packed.subarray(p, p + Math.min(size, outSize - d.pos)));
+        p += size;
         continue;
       }
       if (c < 0x80) throw new Error('7z: ungueltiger LZMA2-Block');
@@ -1005,7 +1046,6 @@
       d.decode(Math.min(outSize, d.pos + unpacked));
       p += packSize;
     }
-    return out;
   }
 
   /* Leser fuer die Header-Strukturen von 7z (Zahlen mit variabler Laenge) */
@@ -1134,8 +1174,10 @@
     return folder.unpackSizes[folder.unpackSizes.length - 1] || 0;
   }
 
-  /* Liest einen Ordner aus dem Archiv - nur Kopie, LZMA und LZMA2 ohne Filter */
-  async function unpackFolder(blob, si, fIndex, need) {
+  /*  Liest die Bytes [start, end) eines Ordners (ohne Angabe: den ganzen) - nur
+      Kopie, LZMA und LZMA2 ohne Filter. maxPack begrenzt die gelesenen gepackten
+      Daten; reichen sie nicht bis 'end', endet es mit "Daten zu kurz". */
+  async function unpackFolder(blob, si, fIndex, start, end, maxPack) {
     const folder = si.folders[fIndex];
     if (folder.coders.some((c) => c.id === '06f10701')) throw new Error('7z: Archiv ist verschluesselt');
     if (folder.coders.length !== 1) throw new Error('7z: Filterkette wird nicht entpackt');
@@ -1145,17 +1187,28 @@
     for (let i = 0; i < packIndex; i++) off += si.packSizes[i];
     const packSize = si.packSizes[packIndex];
     const total = folderSize(folder);
-    const outSize = Math.min(total, need === undefined ? total : need);
-    if (outSize > SEVENZ_MAX_OUT) throw new Error('7z: zu gross zum Lesen im Browser');
-    const packed = new Uint8Array(await blob.slice(off, off + Math.min(packSize, SEVENZ_MAX_PACK)).arrayBuffer());
+    const from = start || 0;
+    const outSize = Math.min(total, end === undefined ? total : end);
+    if (outSize - from > SEVENZ_MAX_WINDOW) throw new Error('7z: zu gross zum Lesen im Browser');
     const c = folder.coders[0];
-    if (c.id === '00') return packed.subarray(0, outSize);
-    if (c.id === '030101') return unpackLzma(packed, c.props || [0x5D], outSize);
-    if (c.id === '21') return unpackLzma2(packed, outSize);
-    throw new Error('7z: Methode ' + c.id + ' wird nicht unterstuetzt');
+    if (c.id === '00') return new Uint8Array(await blob.slice(off + from, off + outSize).arrayBuffer());
+    if (c.id !== '030101' && c.id !== '21') throw new Error('7z: Methode ' + c.id + ' wird nicht unterstuetzt');
+    /* Fenster: so gross wie das Woerterbuch (hoechstens bis 'end'), mindestens die gesuchte Datei */
+    const win = pow2AtLeast(Math.max(outSize - from, Math.min(lzmaDictSize(c), outSize)));
+    if (win > SEVENZ_MAX_WINDOW) throw new Error('7z: Woerterbuch zu gross zum Lesen im Browser');
+    const packed = new Uint8Array(await blob.slice(off, off + Math.min(packSize, maxPack || SEVENZ_MAX_PACK)).arrayBuffer());
+    const d = new LzmaDecoder(new Uint8Array(win));
+    if (c.id === '030101') unpackLzma(packed, c.props || [0x5D], d, outSize);
+    else unpackLzma2(packed, d, outSize);
+    if (d.pos < outSize) throw new Error('7z: Daten zu kurz');
+    return d.extract(from, outSize);
   }
 
-  async function sevenZipIndex(blob) {
+  /*  opts.maxPack: gepackte Bytes, die je Ordner hoechstens gelesen werden (Standard
+      64 MB - genug fuer ein Edge-Manifest am Anfang). Liegt das Archiv ohnehin im
+      Speicher (.pkprofile), darf es Infinity sein. */
+  async function sevenZipIndex(blob, opts) {
+    const maxPack = (opts && opts.maxPack) || SEVENZ_MAX_PACK;
     const sig = new Uint8Array(await blob.slice(0, 32).arrayBuffer());
     if (sig.length < 32 || sig[0] !== 0x37 || sig[1] !== 0x7A || sig[2] !== 0xBC || sig[3] !== 0xAF || sig[4] !== 0x27 || sig[5] !== 0x1C) {
       throw new Error('keine 7-Zip-Datei');
@@ -1171,7 +1224,7 @@
     /* Kodierter Header: erst entpacken (meist LZMA) */
     for (let guard = 0; id === 0x17 && guard < 4; guard++) {
       const si = readStreamsInfo(r);
-      hdr = await unpackFolder(blob, si, 0);
+      hdr = await unpackFolder(blob, si, 0, 0, undefined, maxPack);
       r = new SevenZReader(hdr);
       id = r.byte();
     }
@@ -1243,8 +1296,7 @@
       const f = files.find((x) => !x.dir && x.name.toLowerCase() === name.toLowerCase());
       if (!f) return null;
       if (f.folder === undefined) return new Uint8Array(0);
-      const data = await unpackFolder(blob, main, f.folder, f.offset + f.size);
-      return data.slice(f.offset, f.offset + f.size);
+      return unpackFolder(blob, main, f.folder, f.offset, f.offset + f.size, maxPack);
     }
     return { files: files.map((f) => ({ name: f.name, dir: f.dir, size: f.size || 0 })), read };
   }

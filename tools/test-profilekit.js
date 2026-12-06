@@ -3,9 +3,12 @@
 
     1. Import: profile.json aus einem echten .pkprofile (samples/Beispiel.pkprofile,
        erzeugt mit .NET ZipFile) sowie aus Archiven von MiniZip - einmal mit
-       deflate, einmal unkomprimiert (ohne CompressionStream).
+       deflate, einmal unkomprimiert (ohne CompressionStream) - und aus einem
+       7z-Profil (samples/Beispiel-7z.pkprofile, wie "profilekit ... --7z":
+       -t7z -mx9 -m0=lzma2 -ms=on, profile.json als letzter Eintrag).
     2. Erzeugung: Module in den richtigen Phasen, Dateien unter Install\ProfileKit,
-       Hinweisdateien fuer fehlende Binaerdateien, Aufrufe von profilekit.exe.
+       Hinweisdateien fuer fehlende Binaerdateien, Aufrufe von profilekit.exe,
+       7-Zip\7z.exe neben profilekit.exe fuer 7z-Profile.
 
       node tools/test-profilekit.js  */
 'use strict';
@@ -66,6 +69,13 @@ function state(ctx) {
   check(info.modules.length === 4, info.modules.length + ' Module');
   check(info.modules.some((m) => m.id === '7zip' && m.wingetId === '7zip.7zip'), 'winget-ID von 7-Zip');
   check(info.modules.some((m) => m.id === 'windows.mouse' && !m.wingetId), 'Windows-Modul ohne winget-ID');
+  check(info.format === 'zip', 'Format zip');
+
+  const sample7z = new Uint8Array(fs.readFileSync(path.join(root, 'samples', 'Beispiel-7z.pkprofile')));
+  const info7 = await ctx.Importers.parsePkProfile(sample7z);
+  check(info7.format === '7z', '7z-Profil erkannt (Signatur, gleiche Endung)');
+  check(info7.name === info.name && info7.sourceUser === info.sourceUser && JSON.stringify(info7.modules) === JSON.stringify(info.modules),
+    '7z-Profil: dieselben Angaben wie das ZIP (' + info7.modules.length + ' Module)');
 
   for (const withCompression of [true, false]) {
     const c = context(withCompression);
@@ -136,6 +146,21 @@ function state(ctx) {
   check(/File = 'Beispiel\.pkprofile'; User = ''/.test(p2), 'Phase 2: Benutzer der ersten Anmeldung');
   check(/Win32_ComputerSystem/.test(p2) && /-split '\\\\'/.test(p2), 'Phase 2: angemeldeten Benutzer ermitteln (Regex mit \\\\)');
   check(/'--no-backup'/.test(p2) && /\$code -eq 2/.test(p2), 'Phase 2: ohne Sicherung, Exitcode 2 = Warnung');
+
+  check(![...byPath.keys()].some((p) => /ProfileKit\/7-Zip/.test(p)), 'nur ZIP-Profile: kein 7-Zip im Paket');
+
+  /* 7z-Profil: das eigenstaendige 7-Zip des Edge-Moduls kommt als 7-Zip\7z.exe neben profilekit.exe */
+  st.edge = { enabled: false, items: [], exe: new Blob(['MZ7zr']), exeName: '7zr.exe' };
+  st.profiles.items[0].format = '7z';
+  st.profiles.items[0].blob = new Blob([sample7z]);
+  const files7 = new Map(ctx.Templates.build(st).map((f) => [f.path, f]));
+  check(files7.has(inst + 'ProfileKit/7-Zip/7z.exe') && files7.get(inst + 'ProfileKit/7-Zip/7z.exe').binary,
+    '7z-Profil: 7zr.exe als ProfileKit/7-Zip/7z.exe (auch bei abgeschaltetem Edge-Modul)');
+  st.profiles.items[0].enabled = false;
+  check(!ctx.Templates.build(st).some((f) => /ProfileKit\/7-Zip/.test(f.path)), '7z-Profil abgeschaltet: kein 7-Zip im Paket');
+  st.profiles.items[0].enabled = true;
+  st.edge.exe = null;
+  check(!ctx.Templates.build(st).some((f) => /ProfileKit\/7-Zip/.test(f.path)), 'ohne gewaehltes 7zr.exe: kein 7-Zip im Paket');
 
   st.profiles.phase1Windows = false;
   check(!ctx.Templates.moduleList(st, 'setup').some((m) => /Restore-Profile/.test(m[0])), 'ohne Option keine Phase 1');

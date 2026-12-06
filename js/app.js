@@ -1277,7 +1277,7 @@
     const info = await Importers.parsePkProfile(new Uint8Array(await file.arrayBuffer()));
     Object.assign(item, {
       profileName: info.name, sourceUser: info.sourceUser, sourceMachine: info.sourceMachine,
-      modules: info.modules, blob: file, blobPresent: true
+      modules: info.modules, format: info.format, blob: file, blobPresent: true
     });
     return info;
   }
@@ -1292,6 +1292,11 @@
       srcState.delete(item);
       if (!existing) state.profiles.items.push(item);
       state.profiles.enabled = true;
+      /* 7z-Profile entpackt profilekit.exe mit 7-Zip: ohne mitgeliefertes 7zr.exe
+         kommt es ueber die Anwendungen (Phase 2 wendet die Profile danach an) */
+      if (info.format === '7z' && !state.edge.exe && addSevenZipApp(true)) {
+        logImport(T('7-Zip in die Anwendungen übernommen – für die 7z-Profile.'), 'ok');
+      }
       syncInputs();
       logImport(F('Profil {0}: {1} Module', name, info.modules.length), 'ok');
     } catch (e) {
@@ -1349,6 +1354,24 @@
     renderApps(); syncInputs(); refresh();
   }
 
+  /*  7z-Profile: profilekit.exe sucht 7-Zip zuerst in 7-Zip\7z.exe neben sich - dort
+      landet das eigenstaendige 7zr.exe/7za.exe des Edge-Moduls. Sonst nimmt es ein
+      installiertes 7-Zip; das kommt aber erst mit den Anwendungen, also zu spaet
+      fuer die Windows-Einstellungen in Phase 1. */
+  function renderProfiles7z() {
+    const on = state.profiles.items.filter((p) => p.enabled && p.format === '7z');
+    const appHas7z = state.apps.enabled && state.apps.items.some((p) => p.enabled && p.manager === 'winget' && p.id.toLowerCase() === '7zip.7zip');
+    const phase1 = state.profiles.phase1Windows && on.some((p) => (p.modules || []).some((m) => /^windows\./i.test(m.id)));
+    $('#profiles7zRow').hidden = !on.length;
+    $('#btnProfiles7zip').hidden = !on.length || appHas7z;
+    $('#profiles7zInfo').textContent = !on.length ? ''
+      : state.edge.exe ? F('{0} {1} – kommt als 7-Zip\\7z.exe neben profilekit.exe (gemeinsam mit dem Edge-Modul)', Templates.edgeSevenZipName(state), state.edge.exeVersion || '').replace(/\s+–/, ' –')
+      : appHas7z ? T('7-Zip kommt über die Anwendungen (winget 7zip.7zip).') : '';
+    $('#profiles7zHint').textContent = !on.length || state.edge.exe ? ''
+      : !appHas7z ? T('7z-Profile brauchen auf dem Zielrechner 7-Zip – 7zr.exe mitliefern oder 7-Zip in die Anwendungen übernehmen.')
+      : phase1 ? T('Phase 1 läuft vor den Anwendungen – für die Windows-Einstellungen aus 7z-Profilen 7zr.exe mitliefern.') : '';
+  }
+
   function renderProfiles() {
     const exeInfo = $('#profilesExeInfo');
     exeInfo.textContent = state.profiles.exe
@@ -1359,6 +1382,7 @@
       : srcState.get(state.profiles) === 'gone' ? F('Quelle „{0}“ nicht mehr vorhanden – Datei neu wählen', state.profiles.exeSrc.name)
       : T('profilekit.exe fehlt – wird als Hinweisdatei angelegt');
     exeInfo.style.color = state.profiles.exe ? '' : 'var(--warn)';
+    renderProfiles7z();
 
     const tbody = $('#profilesTable tbody');
     tbody.innerHTML = '';
@@ -1381,7 +1405,7 @@
       nameTd.querySelector('.mono').textContent = Templates.profileFile(p);
       const sub = nameTd.querySelector('.muted');
       if (p.blob) {
-        sub.textContent = [p.sourceUser && p.sourceMachine ? p.sourceUser + '@' + p.sourceMachine : '', fmtSize(byteSize(p.blob))].filter(Boolean).join(' · ');
+        sub.textContent = [p.sourceUser && p.sourceMachine ? p.sourceUser + '@' + p.sourceMachine : '', p.format === '7z' ? '7-Zip' : '', fmtSize(byteSize(p.blob))].filter(Boolean).join(' · ');
       } else {
         const ss = srcState.get(p);
         sub.textContent = ss === 'perm' ? F('Quelle „{0}“ bekannt – oben „Quellen einbinden“', p.src.name)
@@ -1436,7 +1460,7 @@
       state.edge.enabled = true;
       /* .7z braucht auf dem Zielrechner 7-Zip: ohne mitgeliefertes 7zr.exe
          kommt 7-Zip ueber die Anwendungen (laufen in Phase 2 vorher) */
-      if (info.format === '7z' && !state.edge.exe && addEdge7zip(true)) {
+      if (info.format === '7z' && !state.edge.exe && addSevenZipApp(true)) {
         logImport(T('7-Zip in die Anwendungen übernommen – für das Entpacken der .7z-Backups.'), 'ok');
       }
       syncInputs();
@@ -1458,7 +1482,7 @@
   }
 
   /* .7z braucht auf dem Zielrechner 7-Zip - die Anwendungen laufen in Phase 2 vorher */
-  function addEdge7zip(quiet) {
+  function addSevenZipApp(quiet) {
     if (state.apps.items.some((p) => p.manager === 'winget' && p.id.toLowerCase() === '7zip.7zip')) {
       if (!quiet) toast(T('7-Zip ist schon in der Liste.'), '');
       return false;
@@ -1479,7 +1503,7 @@
     state.edge.exeName = file.name;
     try { state.edge.exeVersion = Importers.readExeVersion(new Uint8Array(await file.slice(0, 4 * 1024 * 1024).arrayBuffer())); }
     catch (e) { state.edge.exeVersion = null; }
-    renderEdge(); refresh();
+    renderEdge(); renderProfiles(); refresh();
   }
 
   function renderEdge() {
@@ -2121,6 +2145,7 @@
       $('#badgeDrivers').textContent = state.drivers.items.filter((d) => d.enabled).length;
       $('#badgeFiles').textContent = state.files.items.filter((f) => f.enabled).length;
       $('#badgeProfiles').textContent = state.profiles.items.filter((p) => p.enabled).length;
+      renderProfiles7z();
       $('#badgeEdge').textContent = state.edge.items.filter((b) => b.enabled).length;
       const rel = Templates.relFromRoot(state.paths.installRoot);
       $('#officeSetupPath').textContent = '$OEM$\\$1\\' + rel + '\\Office\\setup.exe';
@@ -2461,6 +2486,7 @@
     state.profiles.items = (state.profiles.items || []).map((p) => ({
       name: String(p.name || 'Profil'), user: String(p.user || ''), enabled: p.enabled !== false,
       profileName: String(p.profileName || ''), sourceUser: String(p.sourceUser || ''), sourceMachine: String(p.sourceMachine || ''),
+      format: p.format === '7z' ? '7z' : 'zip',
       modules: Array.isArray(p.modules) ? p.modules.map((m) => ({
         id: String(m.id || ''), name: String(m.name || m.id || ''), wingetId: String(m.wingetId || ''), keyfiles: !!m.keyfiles
       })) : [],
@@ -3672,10 +3698,13 @@
       await setProfileExe(f, null);
       renderSourceBar(); renderProfiles(); refresh();
     });
+    /* 7-Zip fuer 7z-Profile: dasselbe eigenstaendige 7-Zip wie beim Edge-Modul */
+    $('#btnProfiles7zExe').addEventListener('click', () => $('#edgeExeInput').click());
+    $('#btnProfiles7zip').addEventListener('click', () => { addSevenZipApp(); renderProfiles(); });
 
     /* Edge-Profil-Backups */
     $('#btnEdgeAdd').addEventListener('click', () => (hasPickers ? pickEdgeBackups() : $('#edgeInput').click()));
-    $('#btnEdge7zip').addEventListener('click', addEdge7zip);
+    $('#btnEdge7zip').addEventListener('click', () => addSevenZipApp());
     $('#edgeInput').addEventListener('change', async (e) => {
       for (const f of Array.from(e.target.files)) await addEdgeBackup(f);
       e.target.value = '';
@@ -3690,7 +3719,7 @@
     });
     $('#btnEdgeExeClear').addEventListener('click', () => {
       state.edge.exe = null; state.edge.exeName = ''; state.edge.exeVersion = null;
-      renderEdge(); refresh();
+      renderEdge(); renderProfiles(); refresh();
     });
 
     $('#filesInput').addEventListener('change', async (e) => {

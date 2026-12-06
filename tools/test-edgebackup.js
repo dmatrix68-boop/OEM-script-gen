@@ -129,7 +129,11 @@ function state() {
     const rnd = Buffer.alloc(1500000); for (let i = 0; i < rnd.length; i++) { seed = (seed * 1103515245 + 12345) >>> 0; rnd[i] = seed >>> 24; }
     put('Default/IndexedDB/big.ldb', rnd);
     put('Default/Sessions/Session_1', 'abcdefgh '.repeat(150000));
-    const variants = { lzma2: ['-m0=lzma2', '-mx=9'], lzma: ['-m0=lzma', '-mx=7'], copy: ['-mx=0'], nohc: ['-m0=lzma2', '-mhc=off'], nonsolid: ['-ms=off'] };
+    /*  smalldict/lzmasmall: Woerterbuch (64 KB) kleiner als die Ausgabe - das Fenster des
+        Decoders laeuft um; mit mehreren Threads setzt LZMA2 zudem an jeder Blockgrenze
+        das Woerterbuch zurueck (Positionen zaehlen dann ab dem Reset). */
+    const variants = { lzma2: ['-m0=lzma2', '-mx=9'], lzma: ['-m0=lzma', '-mx=7'], copy: ['-mx=0'], nohc: ['-m0=lzma2', '-mhc=off'], nonsolid: ['-ms=off'],
+      smalldict: ['-m0=lzma2', '-mx=9', '-md=64k', '-mmt=4'], lzmasmall: ['-m0=lzma', '-md=64k'] };
     for (const [v, args] of Object.entries(variants)) {
       const file = path.join(tmp, v + '.7z');
       const r = require('child_process').spawnSync('7z', ['a', '-t7z', ...args, '-bso0', '-bsp0', file, '*'], { cwd: stage });

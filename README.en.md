@@ -352,8 +352,16 @@ installation needed) into the package:
 $OEM$\$1\Install\
 ├─ ProfileKit\profilekit.exe
 ├─ ProfileKit\Profiles\<profile>.pkprofile
+├─ ProfileKit\7-Zip\7z.exe          (only for 7z profiles with a shipped 7zr.exe/7za.exe)
 └─ Modules\Restore-Profile-P1.ps1, Restore-Profile.ps1
 ```
+
+Profiles from `profilekit … --7z` are 7z archives (LZMA2, same `.pkprofile` extension, usually much
+smaller). The generator reads both formats itself; on the target computer, however, `profilekit.exe`
+needs 7-Zip for 7z profiles. It looks for `7-Zip\7z.exe` next to itself first – that is where the
+standalone 7zr.exe/7za.exe goes, the same one the Edge module uses (a renamed 7zr.exe is enough,
+7z.dll is not needed). Without it, the generator adds 7-Zip to the applications; that is enough for
+phase 2, but too late for the Windows settings in phase 1.
 
 | Module | Phase | Effect |
 |---|---|---|
