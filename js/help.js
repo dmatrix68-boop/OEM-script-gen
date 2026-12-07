@@ -460,7 +460,8 @@ Referenz-VM. Die <a data-help="apps">Anwendungen</a> installieren die Programme,
   <li>Hier <b>profilekit.exe wählen</b> – aus dem Paket <code>profilekit-cli-&lt;Version&gt;-win-x64.zip</code> unter
   <a href="https://github.com/dmatrix68-boop/Win-ProfileKit/releases/latest" target="_blank" rel="noopener">Win-ProfileKit-Releases</a>
   (eine einzelne Datei ohne .NET-Installation; die gewählte Version wird angezeigt) – und die Profile hinzufügen.
-  Für ein neues Release einfach die neue profilekit.exe wählen.</li>
+  Für ein neues Release einfach die neue profilekit.exe wählen. Der Generator warnt, wenn die gewählte Datei der
+  Light-Build ist (braucht die .NET-Runtime, die dem Zielrechner fehlt) oder für 7z-Profile zu alt ist (7z erst ab 2.0.0).</li>
   <li><b>winget-Pakete übernehmen</b> trägt die Programme der Profile in die Anwendungsliste ein – fehlende werden so vor
   dem Anwenden installiert.</li>
 </ol>
@@ -1229,7 +1230,8 @@ Installers can be run with silent parameters.</p>
   <li><b>Choose profilekit.exe</b> here – from the package <code>profilekit-cli-&lt;version&gt;-win-x64.zip</code> on
   <a href="https://github.com/dmatrix68-boop/Win-ProfileKit/releases/latest" target="_blank" rel="noopener">Win-ProfileKit releases</a>
   (a single file without a .NET installation; the chosen version is shown) – and add the profiles. For a new release,
-  simply choose the new profilekit.exe.</li>
+  simply choose the new profilekit.exe. The generator warns if the chosen file is the light build (needs the .NET
+  runtime, which the target computer lacks) or is too old for 7z profiles (7z from 2.0.0 on).</li>
   <li><b>Add winget packages</b> puts the programs of the profiles into the application list – missing ones are installed
   before the profiles are applied.</li>
 </ol>
