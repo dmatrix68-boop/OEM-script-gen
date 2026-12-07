@@ -363,6 +363,12 @@ standalone 7zr.exe/7za.exe goes, the same one the Edge module uses (a renamed 7z
 7z.dll is not needed). Without it, the generator adds 7-Zip to the applications; that is enough for
 phase 2, but too late for the Windows settings in phase 1.
 
+`profilekit.exe` reads 7z profiles only from version 2.0.0 on; older versions fail with "End of
+Central Directory record could not be found". For the OEM run, ship the self-contained
+`profilekit.exe` from `profilekit-cli-<version>-win-x64.zip`, not the one from the light package –
+that one needs the .NET runtime, which is missing on the freshly installed computer. The
+**Profiles** page shows the version of the chosen file and warns in both cases.
+
 | Module | Phase | Effect |
 |---|---|---|
 | `Restore-Profile-P1.ps1` | 1 (SYSTEM) | Windows modules of the profiles (`windows.*`) into the Default profile – every new user inherits them, like the tweaks |

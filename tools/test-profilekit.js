@@ -112,6 +112,27 @@ function state(ctx) {
     bytes.push(...enc('1.2.0+70511238\0'));
     check(ctx.Importers.readExeVersion(new Uint8Array(bytes)) === '1.2.0', 'ProductVersion gelesen, Commit-Anhang entfernt');
     check(ctx.Importers.readExeVersion(new TextEncoder().encode('kein exe')) === null, 'keine EXE -> null');
+
+    /* eigenstaendiger Single-File-Build: Versionsressource weit hinten (1.8.0: bei 10,6 MB) */
+    const far = new Uint8Array(11 * 1024 * 1024);
+    far[0] = 0x4d; far[1] = 0x5a;
+    const res = [...enc('ProductVersion\0')];
+    while ((10 * 1024 * 1024 + res.length) % 4) res.push(0);
+    res.push(...enc('1.8.0+b5169f32\0'));
+    far.set(res, 10 * 1024 * 1024);
+    check(ctx.Importers.readExeVersion(far) === '1.8.0', 'Version auch jenseits von 8 MB gefunden');
+
+    /* runtimeconfig.json im Bundle: includedFrameworks = eigenstaendig, framework = Light-Build */
+    const exeWith = (json) => { const t = new TextEncoder().encode(json); const b = new Uint8Array(4096 + t.length); b[0] = 0x4d; b[1] = 0x5a; b.set(t, 4000); return b; };
+    check(ctx.Importers.readExeRuntime(exeWith('{"runtimeOptions":{"tfm":"net11.0","includedFrameworks":[{"name":"Microsoft.NETCore.App"}]}}')) === 'self-contained',
+      'self-contained erkannt (includedFrameworks)');
+    check(ctx.Importers.readExeRuntime(exeWith('{\n  "runtimeOptions": {\n    "tfm": "net11.0",\n    "framework": {\n      "name": "Microsoft.NETCore.App"')) === 'framework',
+      'Light-Build erkannt (framework)');
+    check(ctx.Importers.readExeRuntime(exeWith('nur "Text" ohne Bundle')) === null, 'ohne runtimeconfig -> null');
+
+    const cmp = ctx.Importers.compareVersions;
+    check(cmp('1.8.0', '2.0.0') < 0 && cmp('2.0', '2.0.0') === 0 && cmp('2.0.1', '2.0.0') > 0 && cmp('10.0.0', '2.0.0') > 0,
+      'Versionsvergleich 1.8.0 < 2.0.0 = 2.0 < 2.0.1 < 10.0.0');
   }
 
   console.log('Erzeugung');

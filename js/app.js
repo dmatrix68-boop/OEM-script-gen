@@ -1308,9 +1308,36 @@
     state.profiles.exe = file; state.profiles.exePresent = true;
     state.profiles.exeSrc = src || null;
     srcState.delete(state.profiles);
-    /* Version anzeigen, damit sichtbar ist, welche profilekit.exe ins Paket geht */
-    try { state.profiles.exeVersion = Importers.readExeVersion(new Uint8Array(await file.slice(0, 8 * 1024 * 1024).arrayBuffer())); }
-    catch (err) { state.profiles.exeVersion = null; }
+    /* Version anzeigen, damit sichtbar ist, welche profilekit.exe ins Paket geht, und
+       den Light-Build erkennen (braucht die .NET-Runtime, die dem Zielrechner fehlt) */
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      state.profiles.exeVersion = Importers.readExeVersion(bytes);
+      state.profiles.exeRuntime = Importers.readExeRuntime(bytes);
+    } catch (err) { state.profiles.exeVersion = null; state.profiles.exeRuntime = null; }
+  }
+
+  /* Ab dieser Version liest profilekit.exe 7z-Profile (profilekit ... --7z) */
+  const PROFILEKIT_MIN_7Z = '2.0.0';
+
+  /*  Warnungen zur gewaehlten profilekit.exe: Der Light-Build startet auf dem frisch
+      installierten Zielrechner nicht (keine .NET-Runtime), aeltere Versionen lesen
+      7z-Profile als ZIP und brechen mit "End of Central Directory record could not
+      be found" ab. */
+  function profileExeWarnings() {
+    const pr = state.profiles;
+    const out = [];
+    if (!pr.exe) return out;
+    if (pr.exeRuntime === 'framework') {
+      out.push(T('Das ist der Light-Build von profilekit.exe – er braucht die .NET-Runtime, die auf dem frisch installierten Zielrechner fehlt. profilekit.exe aus profilekit-cli-…-win-x64.zip wählen (eigenständig, ohne .NET).'));
+    }
+    const has7z = pr.items.some((p) => p.enabled && p.format === '7z');
+    if (has7z && pr.exeVersion && Importers.compareVersions(pr.exeVersion, PROFILEKIT_MIN_7Z) < 0) {
+      out.push(F('profilekit.exe {0} kann keine 7z-Profile lesen (erst ab {1}) – Phase 1 und 2 brechen damit ab. Neuere profilekit.exe wählen.', pr.exeVersion, PROFILEKIT_MIN_7Z));
+    } else if (has7z && !pr.exeVersion) {
+      out.push(F('Version von profilekit.exe nicht erkannt – 7z-Profile liest erst Version {0} oder neuer.', PROFILEKIT_MIN_7Z));
+    }
+    return out;
   }
 
   /*  Ueber den Dialog der File System Access API (Chrome, Edge) - nur so gibt es
@@ -1359,6 +1386,9 @@
       installiertes 7-Zip; das kommt aber erst mit den Anwendungen, also zu spaet
       fuer die Windows-Einstellungen in Phase 1. */
   function renderProfiles7z() {
+    const warn = profileExeWarnings();
+    $('#profilesExeHint').textContent = warn.join(' ');
+    $('#profilesExeHint').hidden = !warn.length;
     const on = state.profiles.items.filter((p) => p.enabled && p.format === '7z');
     const appHas7z = state.apps.enabled && state.apps.items.some((p) => p.enabled && p.manager === 'winget' && p.id.toLowerCase() === '7zip.7zip');
     const phase1 = state.profiles.phase1Windows && on.some((p) => (p.modules || []).some((m) => /^windows\./i.test(m.id)));
@@ -2434,6 +2464,7 @@
     clone.files.items.forEach((f) => { f.blobPresent = false; });
     clone.profiles.exePresent = false;
     delete clone.profiles.exeVersion;
+    delete clone.profiles.exeRuntime;
     clone.profiles.items.forEach((p) => { p.blobPresent = false; });
     clone.edge.items.forEach((b) => { b.blobPresent = false; });
     delete clone.edge.exeVersion;
@@ -2482,6 +2513,7 @@
     state.profiles.exe = null;
     state.profiles.exePresent = false;
     state.profiles.exeVersion = null;
+    state.profiles.exeRuntime = null;
     state.profiles.exeSrc = validSrc(state.profiles.exeSrc);
     state.profiles.items = (state.profiles.items || []).map((p) => ({
       name: String(p.name || 'Profil'), user: String(p.user || ''), enabled: p.enabled !== false,

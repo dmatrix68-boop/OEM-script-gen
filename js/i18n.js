@@ -1217,6 +1217,12 @@
       '7z profiles need 7-Zip on the target computer – ship 7zr.exe or add 7-Zip to the applications.',
     'Phase 1 läuft vor den Anwendungen – für die Windows-Einstellungen aus 7z-Profilen 7zr.exe mitliefern.':
       'Phase 1 runs before the applications – ship 7zr.exe for the Windows settings from 7z profiles.',
+    'Das ist der Light-Build von profilekit.exe – er braucht die .NET-Runtime, die auf dem frisch installierten Zielrechner fehlt. profilekit.exe aus profilekit-cli-…-win-x64.zip wählen (eigenständig, ohne .NET).':
+      'This is the light build of profilekit.exe – it needs the .NET runtime, which is missing on the freshly installed target computer. Choose profilekit.exe from profilekit-cli-…-win-x64.zip (self-contained, no .NET).',
+    'profilekit.exe {0} kann keine 7z-Profile lesen (erst ab {1}) – Phase 1 und 2 brechen damit ab. Neuere profilekit.exe wählen.':
+      'profilekit.exe {0} cannot read 7z profiles (only from {1}) – phases 1 and 2 fail with it. Choose a newer profilekit.exe.',
+    'Version von profilekit.exe nicht erkannt – 7z-Profile liest erst Version {0} oder neuer.':
+      'Version of profilekit.exe not recognized – 7z profiles need version {0} or newer.',
     'Wird in Phase 2 vor dem ersten Start von Edge zurückgespielt – ohne die Extension-Pakete, die bringt die Konto-Synchronisierung. Deren Einstellungen greifen, sobald sie dieselben Erweiterungen installiert hat.':
       'Restored in phase 2 before Edge starts for the first time – without the extension packages, which come through the account sync. Their settings take effect once it has installed the same extensions.',
     'Legt auf dem öffentlichen Desktop die Verknüpfung „Edge-Profil wiederherstellen“ an. Erst im Edge-Konto anmelden, Erweiterungen synchronisieren lassen, dann die Verknüpfung starten.':

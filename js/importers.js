@@ -717,16 +717,17 @@
 
   /*  Version einer EXE aus der Versionsressource (VS_VERSIONINFO): sucht den UTF-16-Schlüssel
       ProductVersion (sonst FileVersion) und liest den Wert dahinter. Bei profilekit.exe ist das die
-      Release-Version, z. B. "1.2.0+abc123" → "1.2.0". Die Ressource liegt im vorderen Teil der Datei
-      (Apphost vor dem angehängten Bundle), daher reicht der Anfang. null, wenn nichts gefunden. */
+      Release-Version, z. B. "1.2.0+abc123" → "1.2.0". Beim eigenstaendigen Single-File-Build liegt
+      die Ressource nicht am Anfang (profilekit.exe 1.8.0, 80 MB: bei 10,6 MB), daher die ganze
+      EXE uebergeben. null, wenn nichts gefunden. */
   function readExeVersion(bytes) {
     if (!bytes || bytes.length < 64 || bytes[0] !== 0x4d || bytes[1] !== 0x5a) return null;   // "MZ"
     for (const key of ['ProductVersion', 'FileVersion']) {
       const needle = [];
       for (const ch of key + '\0') { needle.push(ch.charCodeAt(0), 0); }
       outer:
-      for (let i = 6; i <= bytes.length - needle.length; i++) {
-        for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
+      for (let i = 6; (i = bytes.indexOf(needle[0], i)) !== -1 && i <= bytes.length - needle.length; i++) {
+        for (let j = 1; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
         let p = (i + needle.length + 3) & ~3;   // Wert ist auf 32 Bit ausgerichtet
         let value = '';
         while (p + 1 < bytes.length && value.length < 64) {
@@ -740,6 +741,41 @@
       }
     }
     return null;
+  }
+
+  /*  .NET-Single-File-Build: Das Bundle traegt die runtimeconfig.json unkomprimiert mit.
+      Eigenstaendig (self-contained) steht dort "includedFrameworks", beim Light-Build
+      "framework"/"frameworks" - der braucht die installierte .NET-Runtime, die auf einem
+      frisch installierten Zielrechner fehlt. Die Datei liegt im Bundle hinten (bei
+      profilekit.exe 1.8.0 nach rund 10 MB), daher die ganze EXE uebergeben.
+      'self-contained' | 'framework' | null (nicht erkannt). */
+  function readExeRuntime(bytes) {
+    if (!bytes || bytes.length < 64 || bytes[0] !== 0x4d || bytes[1] !== 0x5a) return null;   // "MZ"
+    const needle = Array.from('"runtimeOptions"', (c) => c.charCodeAt(0));
+    let i = 0;
+    while ((i = bytes.indexOf(needle[0], i)) !== -1 && i <= bytes.length - needle.length) {
+      let hit = true;
+      for (let j = 1; j < needle.length; j++) if (bytes[i + j] !== needle[j]) { hit = false; break; }
+      if (hit) {
+        let text = '';
+        for (let p = i; p < Math.min(bytes.length, i + 2048); p++) text += String.fromCharCode(bytes[p]);
+        if (/"includedFrameworks"/.test(text)) return 'self-contained';
+        if (/"frameworks?"\s*:/.test(text)) return 'framework';
+      }
+      i++;
+    }
+    return null;
+  }
+
+  /* Versionen wie "1.8.0" und "2.0.0" vergleichen: <0, 0, >0 */
+  function compareVersions(a, b) {
+    const x = String(a || '').split('.').map((n) => parseInt(n, 10) || 0);
+    const y = String(b || '').split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const d = (x[i] || 0) - (y[i] || 0);
+      if (d) return d;
+    }
+    return 0;
   }
 
   /* ---------- Edge-Profil-Backups (edge-profile-backup) ---------- */
@@ -1379,6 +1415,6 @@
   global.Importers = {
     parseBundle, parseSetupComplete, parseOfficeConfig, parseUnattend, patchUnattend,
     ensureSilentDisplay, detectType, normManager, mkPkg, dedupe, parseReg, decodeRegBytes,
-    readZipEntry, parsePkProfile, readExeVersion, zipIndex, sevenZipIndex, parseEdgeBackup, isEdgeBackupName, edgeBackupName
+    readZipEntry, parsePkProfile, readExeVersion, readExeRuntime, compareVersions, zipIndex, sevenZipIndex, parseEdgeBackup, isEdgeBackupName, edgeBackupName
   };
 })(window);
