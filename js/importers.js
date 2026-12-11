@@ -28,10 +28,28 @@
     return 'winget';
   }
 
+  /*  Microsoft Store: UniGetUI 2027.1 hat einen eigenen Store-Manager (store.exe),
+      der im Bundle als ManagerName "MicrosoftStore" mit Source "Microsoft Store"
+      steht. store.exe laeuft nur im Benutzerkontext und ist eine Preview; die
+      Produkt-IDs versteht winget mit --source msstore genauso. Solche Pakete
+      werden daher zu winget/msstore. */
+  const STORE_RE = /^(microsoft\s*store|msstore)$/i;
+
+  /*  Store-Produkt-IDs: 9 + 11 Zeichen (9NBLGGH4NNS1) oder XP + 12 Zeichen
+      (XP89DCGQ3K6VLD). Fuer installierte Apps ohne bekannte Produkt-ID schreibt
+      UniGetUI den Anzeigenamen als Id - damit kann winget nichts anfangen. */
+  function isStoreProductId(id) {
+    return /^(9[0-9A-Z]{11}|XP[0-9A-Z]{12})$/i.test(String(id || '').trim());
+  }
+
+  function isStorePkg(p) {
+    return !!p && p.manager === 'winget' && STORE_RE.test(p.source || '');
+  }
+
   function mkPkg(o) {
-    return {
+    const p = {
       uid: 'p' + Math.random().toString(36).slice(2, 9),
-      enabled: true,
+      enabled: o.enabled !== false,
       id: String(o.id || '').trim(),
       name: String(o.name || o.id || '').trim(),
       version: String(o.version || '').trim(),
@@ -39,6 +57,14 @@
       manager: normManager(o.manager),
       args: String(o.args || '').trim()
     };
+    if (STORE_RE.test(String(o.manager || '').trim()) || (p.manager === 'winget' && STORE_RE.test(p.source))) {
+      p.manager = 'winget';
+      p.source = 'msstore';
+      /* Ohne gueltige Produkt-ID wuerde die Installation scheitern: abgewaehlt
+         uebernehmen, damit die ID von Hand nachgetragen werden kann. */
+      if (!isStoreProductId(p.id)) p.enabled = false;
+    }
+    return p;
   }
 
   function dedupe(list) {
@@ -1414,7 +1440,7 @@
 
   global.Importers = {
     parseBundle, parseSetupComplete, parseOfficeConfig, parseUnattend, patchUnattend,
-    ensureSilentDisplay, detectType, normManager, mkPkg, dedupe, parseReg, decodeRegBytes,
+    ensureSilentDisplay, detectType, normManager, mkPkg, isStoreProductId, isStorePkg, dedupe, parseReg, decodeRegBytes,
     readZipEntry, parsePkProfile, readExeVersion, readExeRuntime, compareVersions, zipIndex, sevenZipIndex, parseEdgeBackup, isEdgeBackupName, edgeBackupName
   };
 })(window);

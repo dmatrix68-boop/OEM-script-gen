@@ -680,6 +680,20 @@
     return { added, skipped };
   }
 
+  /*  Store-Pakete aus einem Bundle: Hinweis, dass sie ueber winget/msstore laufen,
+      und welche ohne Produkt-ID abgewaehlt wurden (UniGetUI schreibt dann den
+      Anzeigenamen als Id). */
+  function logStorePackages(pkgs) {
+    const store = pkgs.filter((p) => Importers.isStorePkg(p));
+    if (!store.length) return;
+    const bad = store.filter((p) => !Importers.isStoreProductId(p.id));
+    logImport(F('{0} Microsoft-Store-Pakete werden über winget (Quelle msstore) installiert', store.length));
+    if (bad.length) {
+      logImport(F('Ohne Store-Produkt-ID abgewählt – ID (z. B. 9NBLGGH4NNS1) von Hand eintragen: {0}',
+        bad.map((p) => p.name || p.id).join(', ')), 'warnl');
+    }
+  }
+
   /* ---------------- Tweaks ---------------- */
 
   /*  Je Kategorie ein Kasten (fieldset), die Ueberschrift sitzt auf der
@@ -2353,6 +2367,7 @@
         state.apps.enabled = true;
         logImport(F('Bundle {0}: {1} Pakete übernommen', name, r.added) +
           (r.skipped ? F(', {0} Duplikate übersprungen', r.skipped) : ''));
+        logStorePackages(pkgs);
         toast(F('{0} Pakete importiert.', r.added), 'ok');
         renderAll();
         return;
@@ -3564,6 +3579,7 @@
         const r = addPackages(pkgs, $('#bundleReplace').checked);
         state.apps.enabled = true;
         logImport(F('Eingefügtes Bundle: {0} Pakete übernommen', r.added));
+        logStorePackages(pkgs);
         toast(F('{0} Pakete importiert.', r.added), 'ok');
         renderAll();
       } catch (e) { toast(F('Konnte nicht gelesen werden: {0}', e.message), 'err'); }
