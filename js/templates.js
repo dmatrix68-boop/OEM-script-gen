@@ -3961,22 +3961,38 @@ Write-Host ''
 
   function wingetImportJson(st) {
     const pkgs = st.apps.items.filter((p) => p.enabled && p.manager === 'winget' && p.id);
+    const isStore = (p) => /^msstore$/i.test(p.source || '');
+    const entry = (p) => {
+      const e = { PackageIdentifier: p.id };
+      if (st.apps.pinVersions && p.version && /^[0-9]/.test(p.version) && !isStore(p)) e.Version = p.version;
+      return e;
+    };
+    const sources = [{
+      Packages: pkgs.filter((p) => !isStore(p)).map(entry),
+      SourceDetails: {
+        Argument: 'https://cdn.winget.microsoft.com/cache',
+        Identifier: 'Microsoft.Winget.Source_8wekyb3d8bbwe',
+        Name: 'winget',
+        Type: 'Microsoft.PreIndexed.Package'
+      }
+    }];
+    /* Store-Produkt-IDs gibt es nur in der msstore-Quelle (ohne Versionen). */
+    const store = pkgs.filter(isStore);
+    if (store.length) {
+      sources.push({
+        Packages: store.map(entry),
+        SourceDetails: {
+          Argument: 'https://storeedgefd.dsx.mp.microsoft.com/v9.0',
+          Identifier: 'StoreEdgeFD',
+          Name: 'msstore',
+          Type: 'Microsoft.Rest'
+        }
+      });
+    }
     const obj = {
       '$schema': 'https://aka.ms/winget-packages.schema.2.0.json',
       CreationDate: new Date().toISOString(),
-      Sources: [{
-        Packages: pkgs.map((p) => {
-          const e = { PackageIdentifier: p.id };
-          if (st.apps.pinVersions && p.version && /^[0-9]/.test(p.version)) e.Version = p.version;
-          return e;
-        }),
-        SourceDetails: {
-          Argument: 'https://cdn.winget.microsoft.com/cache',
-          Identifier: 'Microsoft.Winget.Source_8wekyb3d8bbwe',
-          Name: 'winget',
-          Type: 'Microsoft.PreIndexed.Package'
-        }
-      }],
+      Sources: sources.length > 1 && !sources[0].Packages.length ? sources.slice(1) : sources,
       WinGetVersion: '1.9.0'
     };
     return JSON.stringify(obj, null, 2);

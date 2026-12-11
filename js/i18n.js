@@ -631,6 +631,10 @@
     'Keine Pakete gefunden in {0}': 'No packages found in {0}',
     'Bundle {0}: {1} Pakete übernommen': 'Bundle {0}: {1} packages taken over',
     ', {0} Duplikate übersprungen': ', {0} duplicates skipped',
+    '{0} Microsoft-Store-Pakete werden über winget (Quelle msstore) installiert':
+      '{0} Microsoft Store packages will be installed via winget (source msstore)',
+    'Ohne Store-Produkt-ID abgewählt – ID (z. B. 9NBLGGH4NNS1) von Hand eintragen: {0}':
+      'Deselected for lack of a Store product ID – enter the ID (e.g. 9NBLGGH4NNS1) by hand: {0}',
     '{0} Pakete importiert.': '{0} packages imported.',
     'Office-Konfiguration übernommen: {0}': 'Office configuration taken over: {0}',
     '{0}: {1} winget-Aufrufe erkannt ({2} neu': '{0}: {1} winget calls recognised ({2} new',

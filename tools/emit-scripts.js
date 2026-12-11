@@ -84,7 +84,9 @@ const pkgs = [
   { id: 'Mozilla.Firefox', name: 'Firefox', manager: 'winget', version: '120.0' },
   { id: 'notepadplusplus', name: 'Notepad++', manager: 'chocolatey' },
   { id: 'git', name: 'Git', manager: 'scoop' },
-  { id: 'requests', name: 'requests', manager: 'pip' }
+  { id: 'requests', name: 'requests', manager: 'pip' },
+  /* Store-Paket aus UniGetUI 2027.1 (eigener Store-Manager): wird zu winget/msstore */
+  { id: '9NBLGGH4NNS1', name: 'App Installer', manager: 'MicrosoftStore', source: 'Microsoft Store', version: '1.0' }
 ];
 
 const profiles = {

@@ -491,7 +491,8 @@
         const a = ['install', '--id', p.id, '--exact', '--silent',
           '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'];
         if (p.source) a.push('--source', p.source);
-        if (o.pinVersions && p.version && /^[0-9]/.test(p.version)) a.push('--version', p.version);
+        /* Die msstore-Quelle kennt keine Versionen: --version liefe dort ins Leere. */
+        if (o.pinVersions && p.version && /^[0-9]/.test(p.version) && !/^msstore$/i.test(p.source || '')) a.push('--version', p.version);
         if (o.machineScope) a.push('--scope', 'machine');
         if (p.args) a.push(p.args);
         return a.join(' ');
