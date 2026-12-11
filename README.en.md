@@ -45,7 +45,9 @@ unpack the ZIP and open `index.html`. Inside the package the screenshots are lin
   `Configuration.xml`, PowerShell scripts, arbitrary binaries.
 * **UniGetUI import** – `.ubundle` (JSON, XML, YAML) and winget `export` files.
   Non-winget managers (Chocolatey, Scoop, npm, pip, Cargo, .NET tool) are taken
-  over and installed appropriately; Chocolatey is installed on demand. Export
+  over and installed appropriately; Chocolatey is installed on demand. Packages
+  from the UniGetUI Microsoft Store manager (2027.1 and later) go through winget
+  with the source `msstore`; entries without a Store product ID are deselected. Export
   produces a `.ubundle` again that UniGetUI can read back. The package list can
   be sorted by clicking a column header; the installation order stays as it is.
 * **Installation report** – at the end of the installation `Installationsbericht.html`

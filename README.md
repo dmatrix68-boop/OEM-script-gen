@@ -46,6 +46,8 @@ ZIP entpacken, `index.html` öffnen. Im Paket sind die Screenshots nur verlinkt.
 * **UniGetUI-Import** – `.ubundle` (JSON, XML, YAML) und winget-`export`-Dateien.
   Nicht-winget-Manager (Chocolatey, Scoop, npm, pip, Cargo, .NET Tool) werden
   übernommen und passend installiert; Chocolatey wird bei Bedarf nachinstalliert.
+  Pakete aus dem Microsoft-Store-Manager von UniGetUI (ab 2027.1) laufen über
+  winget mit der Quelle `msstore`; Einträge ohne Store-Produkt-ID werden abgewählt.
   Beim Export entsteht wieder ein `.ubundle`, das UniGetUI einlesen kann.
   Die Paketliste lässt sich per Klick auf den Spaltenkopf sortieren; die
   Installationsreihenfolge bleibt davon unberührt.
