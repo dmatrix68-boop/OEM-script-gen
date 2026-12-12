@@ -98,7 +98,9 @@ const profiles = {
     s.apps.items[0].args = '--scope machine --override "/S /D=C:\\Programme\\7-Zip" --locale de-DE';
     s.apps.cache = true;
     s.office.enabled = true; s.office.source = 'local';
-    s.tweaks.selected = Catalog.TWEAKS.map((t) => t.id);
+    /*  Alle Tweaks; von der Gruppe taskbarSearch gewinnt die zuletzt gewaehlte -
+        "nur Symbol" steht deshalb am Ende (test-powershell.ps1 prueft den Wert 1). */
+    s.tweaks.selected = Catalog.TWEAKS.map((t) => t.id).filter((id) => id !== 'taskbarSearch').concat('taskbarSearch');
     s.tweaks.regFiles = [regFile()];
     s.bloat.enabled = true; s.bloat.selected = Catalog.BLOAT.map((b) => b.id);
     s.cleanup.enabled = true; s.cleanup.selected = Catalog.CLEANUP.map((c) => c.id);
