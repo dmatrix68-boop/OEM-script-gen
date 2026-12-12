@@ -20,7 +20,7 @@ jobs:
   watch:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Upstream klonen
         run: git clone --quiet https://github.com/cschneegans/unattend-generator.git upstream
@@ -35,11 +35,11 @@ jobs:
           if [ "$code" -eq 3 ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; elif [ "$code" -ne 0 ]; then exit "$code"; fi
           cat report.md >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.sync.outputs.changed == 'true'
         with:
           node-version: 22
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         if: steps.sync.outputs.changed == 'true'
         with:
           dotnet-version: '8.0.x'
