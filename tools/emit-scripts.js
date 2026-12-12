@@ -5,7 +5,7 @@
       node tools/emit-scripts.js <Zielordner>
 
     Je Profil ein Unterordner mit der Struktur wie im ZIP (nur Textdateien):
-      voll     - alle Module aktiv, alle Tweaks/Bloatware/Komponenten, mehrere
+      voll     - alle Module aktiv, alle Tweaks/Bloatware/Komponenten/Bereinigungen, mehrere
                  Paketmanager, Office mit lokaler Quelle, Treiber mit
                  Modellfilter, eigene Dateien und Befehle, .reg-Werte,
                  Win-ProfileKit-Profile (Phase 1 und 2), Edge-Backups per
@@ -62,6 +62,7 @@ function base() {
     tweaks: { enabled: true, phase: 'setup', allUsers: true,
       selected: ['fileExt', 'hiddenFiles', 'launchToThisPC', 'longPaths', 'taskbarSearch', 'clockSeconds'], regFiles: [] },
     bloat: { enabled: false, phase: 'setup', provisioned: true, selected: [] },
+    cleanup: { enabled: false, timeoutMin: 30, selected: Catalog.CLEANUP.filter((c) => c.rec).map((c) => c.id) },
     features: { enabled: false, phase: 'firstlogon', timeoutMin: 20, selected: [] },
     drivers: { enabled: false, phase: 'setup', timeoutMin: 10, items: [] },
     files: { items: [] },
@@ -97,9 +98,12 @@ const profiles = {
     s.apps.items[0].args = '--scope machine --override "/S /D=C:\\Programme\\7-Zip" --locale de-DE';
     s.apps.cache = true;
     s.office.enabled = true; s.office.source = 'local';
-    s.tweaks.selected = Catalog.TWEAKS.map((t) => t.id);
+    /*  Alle Tweaks; von der Gruppe taskbarSearch gewinnt die zuletzt gewaehlte -
+        "nur Symbol" steht deshalb am Ende (test-powershell.ps1 prueft den Wert 1). */
+    s.tweaks.selected = Catalog.TWEAKS.map((t) => t.id).filter((id) => id !== 'taskbarSearch').concat('taskbarSearch');
     s.tweaks.regFiles = [regFile()];
     s.bloat.enabled = true; s.bloat.selected = Catalog.BLOAT.map((b) => b.id);
+    s.cleanup.enabled = true; s.cleanup.selected = Catalog.CLEANUP.map((c) => c.id);
     s.features.enabled = true; s.features.selected = Catalog.FEATURES.map((f) => f.id);
     s.drivers.enabled = true;
     s.drivers.items = [

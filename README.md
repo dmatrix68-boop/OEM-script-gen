@@ -61,7 +61,7 @@ ZIP entpacken, `index.html` öffnen. Im Paket sind die Screenshots nur verlinkt.
   Auswertung (Produkte, Sprachen, Kanal) und Prüfung auf unbeaufsichtigte
   Installation. Läuft standardmäßig in Phase 2, weil das Deployment Tool die
   Installationsdateien aus dem Netz lädt.
-* **System-Tweaks** – rund 90 Einstellungen zu Explorer, Taskleiste und Startmenü,
+* **System-Tweaks** – über 100 Einstellungen zu Explorer, Taskleiste und Startmenü,
   Datenschutz, KI-Funktionen (Copilot, Recall, Click to Do, Paint, Editor, Edge, Chrome),
   Edge-Richtlinien, System, Windows Update und Netzwerk – viele davon aus dem Tweak-Katalog
   von [FluentCleaner](https://github.com/builtbybel/FluentCleaner). Benutzerbezogene Werte werden in Phase 1 in
@@ -73,6 +73,9 @@ ZIP entpacken, `index.html` öffnen. Im Paket sind die Screenshots nur verlinkt.
   allen Benutzern statt – wie bei `reg import` als SYSTEM – im Profil von SYSTEM;
   `HKCR` wird zu `HKLM\SOFTWARE\Classes`, `HKEY_USERS` wird übersprungen.
 * **Bloatware** – Auswahl vorinstallierter AppX-Pakete inkl. Provisioning-Entfernung.
+* **Abschlussbereinigung** – räumt am Ende von Phase 2 mit der Datenträgerbereinigung von Windows auf
+  (`cleanmgr /sagerun`): temporäre Setup-Dateien, Übermittlungsoptimierung, Windows Update-Bereinigung u. a.,
+  ausgewählt nach `Winsys.ini` von FluentCleaner. Benutzerdaten bleiben unberührt.
 * **Windows-Komponenten** – Windows Sandbox, Hyper-V, WSL, .NET 3.5, OpenSSH, RSAT und
   weitere Features gleich mit zuschalten (siehe unten).
 * **Treiber** – entpackte Treiber per `pnputil` einspielen oder über `$WinPEDriver$`
@@ -604,7 +607,7 @@ sources/$OEM$/  bzw.  $OEM$/
     │                                       Install-Features, Install-Office,
     │                                       Install-Apps, Install-Files-P1/P2,
     │                                       Restore-Profile, Restore-EdgeBackup,
-    │                                       Invoke-Custom
+    │                                       Invoke-Custom, Clear-Disk
     ├── EdgeBackup/                        Edge-Profil-Backups und Restore-EdgeProfile.ps1
     ├── Office/Configuration.xml
     ├── Apps/  Paketliste.csv, packages.json, *.ubundle

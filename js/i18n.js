@@ -281,6 +281,12 @@
       + 'phase. <code>HKEY_CURRENT_USER</code> goes into the default profile like every user tweak (and to all users if '
       + 'selected) – a <code>reg import</code> as SYSTEM would write into the SYSTEM profile instead. '
       + '<code>HKEY_CLASSES_ROOT</code> becomes <code>HKLM\\SOFTWARE\\Classes</code>; <code>HKEY_USERS</code> is skipped.',
+    'abschlussbereinigung': 'Final cleanup',
+    'abschlussbereinigung-hinweis': 'Cleans up with the Windows Disk Cleanup at the very end of phase 2 '
+      + '(<code>cleanmgr /sagerun</code>) – after all installations and updates. User data such as the Recycle Bin and Downloads stays untouched. '
+      + 'Runs independently of the "Module active" switch of the tweaks.',
+    'abschlussbereinigung-ausfuehren': 'Run the final cleanup',
+    'zeitgrenze-minuten': 'Time limit (minutes)',
     'reg-datei-importieren': 'Import .reg file',
     'zielsystem-useconfigurationset': 'Target system – determines <code>UseConfigurationSet</code> in the autounattend.xml',
     'ziel-24h2': 'Windows 11 24H2 and later – UseConfigurationSet=true (recommended)',
@@ -793,6 +799,81 @@
     'Übermittlungsoptimierung: nur von Microsoft herunterladen': 'Delivery Optimization: download from Microsoft only',
     'Kein Austausch mit anderen PCs, auch nicht im lokalen Netz (DODownloadMode = 0)': 'No exchange with other PCs, not even on the local network (DODownloadMode = 0)',
     'Gerätesymbole und -infos nicht aus dem Internet laden': 'Do not download device icons and info from the internet',
+    /* Zweite Uebernahme aus FluentCleaner */
+    'Suche ganz ausblenden (auch kein Symbol)': 'Hide search completely (no icon either)',
+    'Die Suche bleibt über das Startmenü und Win+S erreichbar. Wird bei der ersten Anmeldung jedes Benutzers gesetzt – der Explorer startet dabei einmal kurz neu':
+      'Search stays available from the Start menu and with Win+S. Set at the first sign-in of every user – File Explorer restarts briefly once',
+    'Startmenü: „Meistverwendet“ immer anzeigen': 'Start menu: always show "Most used"',
+    'Als Richtlinie gesetzt – der Schalter in den Einstellungen ist dann gesperrt': 'Set as a policy – the switch in Settings is locked then',
+    'Diashow auf dem Sperrbildschirm aus': 'Turn off the lock screen slideshow',
+    'Sprachausgabe (Narrator): keine Onlinedienste': 'Narrator: no online services',
+    'Einstellungen-App ohne Startseite': 'Settings app without the Home page',
+    'Öffnet direkt bei „System“, ohne Empfehlungskarten. SettingsPageVisibility ist eine Liste – eine dort schon stehende wird ersetzt':
+      'Opens straight on System, without recommendation cards. SettingsPageVisibility is a list – one already there is replaced',
+    'KI-Dienst (WSAIFabricSvc) nur bei Bedarf starten': 'Start the AI service (WSAIFabricSvc) only on demand',
+    'Starttyp „Manuell“ statt „Automatisch“. Funktionen, die ihn brauchen, starten ihn weiterhin selbst. Fehlt der Dienst, bleibt alles, wie es ist':
+      'Startup type Manual instead of Automatic. Features that need it still start it themselves. If the service is missing, nothing changes',
+    'Edge: Gamer Mode aus': 'Edge: turn off Gamer Mode',
+    'Spieleleiste (Win+G) aus': 'Turn off the Game Bar (Win+G)',
+    'Kein Overlay per Win+G und kein Hinweis beim Spielstart; der Spielmodus bleibt': 'No overlay on Win+G and no prompt when a game starts; Game Mode stays',
+    'Visuelle Effekte auf Leistung trimmen': 'Trim visual effects for performance',
+    'Ohne Fenster-, Taskleisten- und Peek-Animationen und ohne Fensterinhalt beim Ziehen – praktisch für VMs und schwache Geräte':
+      'No window, taskbar and Peek animations and no window contents while dragging – handy for VMs and low-end devices',
+    'Andocklayouts beim Ziehen und am Maximieren-Knopf aus': 'Turn off snap layouts when dragging and on the maximize button',
+    'Keine Layoutleiste am oberen Bildschirmrand und kein Flyout über dem Maximieren-Knopf; Andocken an Rand und Ecke bleibt':
+      'No layout bar at the top edge of the screen and no flyout over the maximize button; snapping to edges and corners stays',
+    'Nach dem Andocken keine anderen Fenster vorschlagen': 'Do not suggest other windows after snapping',
+    'Alt+Tab ohne Browser-Registerkarten': 'Alt+Tab without browser tabs',
+    'Nur geöffnete Fenster, keine Edge-Registerkarten': 'Open windows only, no Edge tabs',
+    'Sperrbildschirm überspringen (direkt zur Anmeldung)': 'Skip the lock screen (straight to sign-in)',
+    'Microsoft dokumentiert die Richtlinie nur für Enterprise und Education – auf anderen Editionen kann sie wirkungslos sein':
+      'Microsoft documents this policy for Enterprise and Education only – on other editions it may have no effect',
+    'Speicheroptimierung (Storage Sense) aus': 'Turn off Storage Sense',
+    'Leert Papierkorb und Downloads nicht mehr nach Zeitplan. Als Richtlinie gesetzt – der Schalter in den Einstellungen ist dann gesperrt':
+      'No longer empties the Recycle Bin and Downloads on a schedule. Set as a policy – the switch in Settings is locked then',
+    'Benachrichtigungsbanner aus': 'Turn off notification banners',
+    'Meldungen landen nur noch still in der Mitteilungszentrale – auch die Abschlussmeldung des OEM-Setups':
+      'Notifications only go quietly to the notification center – including the completion message of the OEM setup',
+    'Lange Pausezeiträume für Updates anbieten': 'Offer long pause periods for updates',
+    'Die Einstellungen bieten dann wieder mehr als eine Woche Pause an': 'Settings offers more than one week of pause again',
+    'Kein automatischer Neustart zur geplanten Zeit': 'No automatic restart at the scheduled time',
+    'Richtlinie „Immer automatisch zur geplanten Zeit neu starten“ ausgeschaltet': 'Policy "Always automatically restart at the scheduled time" turned off',
+
+    /* Abschlussbereinigung */
+    'Abschlussbereinigung': 'Final cleanup',
+    'Bereinigung': 'Cleanup',
+    'Ende Phase 2': 'End of phase 2',
+    'Temporäre Windows-Setup-Dateien': 'Temporary Windows setup files',
+    '$Windows.~BT und $Windows.~WS, Reste der Installation.': '$Windows.~BT and $Windows.~WS, leftovers of the installation.',
+    'Temporäre Dateien': 'Temporary files',
+    'Was länger als eine Woche in den Temp-Ordnern liegt.': 'Whatever has been in the temp folders for more than a week.',
+    'Übermittlungsoptimierung': 'Delivery Optimization',
+    'Zwischenspeicher der Update-Downloads.': 'Cache of the update downloads.',
+    'Windows Update-Bereinigung': 'Windows Update Cleanup',
+    'Ersetzte Updates im Komponentenspeicher. Installierte Updates lassen sich danach nicht mehr deinstallieren. Kann einige Minuten dauern.':
+      'Superseded updates in the component store. Installed updates can no longer be uninstalled afterwards. Can take several minutes.',
+    'Beim Upgrade verworfene Dateien': 'Upgrade discarded files',
+    'Windows-Fehlerberichte': 'Windows error reports',
+    'Alte Chkdsk-Dateien': 'Old Chkdsk files',
+    'Microsoft Defender: nicht mehr benötigte Dateien': 'Microsoft Defender: files no longer needed',
+    'Der Schutz selbst bleibt unberührt.': 'The protection itself stays untouched.',
+    'Inhalte des Vorführmodus (Retail Demo)': 'Retail Demo content',
+    'Speicherabbilder nach Systemfehlern': 'System error memory dumps',
+    'Minidumps nach Systemfehlern': 'System error minidumps',
+    'Setup-Protokolle von Windows': 'Windows setup logs',
+    'Nur nötig, um eine fehlgeschlagene Installation zu untersuchen.': 'Only needed to investigate a failed installation.',
+    'Protokolle früherer Windows-Upgrades': 'Logs of earlier Windows upgrades',
+    'DirectX-Shader-Cache': 'DirectX shader cache',
+    'Wird beim nächsten Spielstart neu aufgebaut.': 'Rebuilt the next time a game starts.',
+    'Ältere Treiberpakete': 'Older driver packages',
+    'Ein Treiber lässt sich danach nicht mehr auf die Vorversion zurücksetzen.': 'A driver can no longer be rolled back to its previous version afterwards.',
+    'Nicht verwendete Sprachressourcen': 'Unused language resources',
+    'Eine später hinzugefügte Sprache wird dann neu heruntergeladen.': 'A language added later is downloaded again then.',
+    'ESD-Installationsdateien („PC zurücksetzen“)': 'ESD installation files ("Reset this PC")',
+    'Danach lädt „Diesen PC zurücksetzen“ Windows aus dem Internet.': 'Afterwards "Reset this PC" downloads Windows from the internet.',
+    'Vorherige Windows-Installation (Windows.old)': 'Previous Windows installation (Windows.old)',
+    'Entsteht, wenn auf eine Partition mit altem Windows installiert wurde. Danach gibt es kein Zurück zur alten Fassung.':
+      'Created when Windows was installed onto a partition with an older Windows. There is no way back to the old version afterwards.',
 
     /* Bloatware mit deutschem Anzeigenamen */
     'Nachrichten': 'News',
@@ -814,6 +895,10 @@
     'Schnellhilfe': 'Quick Assist',
     'Family Safety': 'Family Safety',
     'Family (neu)': 'Family (new)',
+    'Finanzen (MSN)': 'Money (MSN)',
+    'Sport (MSN)': 'Sports (MSN)',
+    '3D-Viewer': '3D Viewer',
+    'OneNote für Windows 10': 'OneNote for Windows 10',
     /* Meldungen und Hinweise der Oberfläche */
     'Projekt geladen.': 'Project loaded.',
     'Projekt zurückgesetzt.': 'Project reset.',

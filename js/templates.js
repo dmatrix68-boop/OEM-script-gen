@@ -679,7 +679,14 @@ function Invoke-OemProcess {
         gleich zurueckspielen oder nur eine Verknuepfung fuer spaeter anlegen. */
     if (phase === 'firstlogon' && activeEdgeBackups(st).length) mods.push(['Restore-EdgeBackup.ps1', 'Edge-Profil-Backups']);
     if (st.custom.psEnabled && st.custom.psPhase === phase && st.custom.ps.trim()) mods.push(['Invoke-Custom.ps1', 'Eigene PowerShell-Befehle']);
+    /*  Abschlussbereinigung: immer zuletzt in Phase 2 - erst wenn alle
+        Installationen und Updates durch sind, lohnt das Aufraeumen. */
+    if (phase === 'firstlogon' && cleanupActive(st)) mods.push(['Clear-Disk.ps1', 'Abschlussbereinigung']);
     return mods;
+  }
+
+  function cleanupActive(st) {
+    return !!(st.cleanup && st.cleanup.enabled && (st.cleanup.selected || []).length);
   }
 
   /* ---------- Installationsbericht ---------- */
@@ -855,11 +862,12 @@ function New-OemReport {
       sec('Anwendungen (winget import)', st.apps.items.filter((p) => p.enabled && p.id).map((p) => (p.name || p.id) + ' (' + p.id + ')'));
     }
     if (mods.has('Set-Tweaks.ps1')) {
-      sec('System-Tweaks', Catalog.TWEAKS.filter((t) => st.tweaks.selected.includes(t.id)).map((t) => t.label)
+      sec('System-Tweaks', selectedTweaks(st).map((t) => t.label)
         .concat((st.tweaks.regFiles || []).filter((f) => f.enabled).map((f) => 'Registry-Datei ' + f.name)));
     }
     if (mods.has('Remove-Bloatware.ps1')) sec('Entfernte Apps (Bloatware)', Catalog.BLOAT.filter((b) => st.bloat.selected.includes(b.id)).map((b) => b.name));
     if (mods.has('Install-Features.ps1')) sec('Windows-Komponenten', Catalog.FEATURES.filter((f) => st.features.selected.includes(f.id)).map((f) => f.label));
+    if (mods.has('Clear-Disk.ps1')) sec('Abschlussbereinigung', Catalog.CLEANUP.filter((c) => st.cleanup.selected.includes(c.id)).map((c) => c.label));
     if (st.drivers && st.drivers.enabled) sec('Treiber', st.drivers.items.filter((d) => d.enabled).map((d) => d.name));
     sec('Eigene Dateien', st.files.items.filter((f) => f.enabled).map((f) => f.target + (f.run ? ' (ausgeführt)' : '')));
     sec('Profile (Win-ProfileKit)', activeProfiles(st).map((p) => profileFile(p) + (p.user ? ' für ' + p.user : '')));
@@ -2479,8 +2487,17 @@ if ($inPackage) {
      Aufgeschoben wird, was es im specialize-Pass noch nicht gibt: einen
      initialisierten Netzwerk- oder Dienststack (solche Cmdlets blockieren dort
      und halten das Setup an) oder ein angelegtes Benutzerkonto. */
+  /*  Gewaehlte Tweaks in Katalogreihenfolge. Von einer Gruppe (Varianten
+      desselben Werts) bleibt nur die zuletzt gewaehlte - die Oberflaeche
+      verhindert Doppelungen, eine Projektdatei von Hand nicht. */
+  function selectedTweaks(st) {
+    const order = st.tweaks.selected;
+    return Catalog.TWEAKS.filter((t) => order.includes(t.id) && !(t.group && Catalog.TWEAKS.some((o) =>
+      o.group === t.group && o.id !== t.id && order.lastIndexOf(o.id) > order.lastIndexOf(t.id))));
+  }
+
   function tweaksModule(st, mode) {
-    const sel = Catalog.TWEAKS.filter((t) => st.tweaks.selected.includes(t.id));
+    const sel = selectedTweaks(st);
     const deferring = st.tweaks.phase === 'setup';
     const late = mode === 'late';
 
@@ -2669,6 +2686,74 @@ foreach ($app in $apps) {
     s += toCRLF(`}
 
 Write-Log 'Bloatware-Bereinigung abgeschlossen.'
+`);
+    return s;
+  }
+
+  /* ---------- Modules/Clear-Disk.ps1 ---------- */
+
+  /*  Abschlussbereinigung mit der Windows-eigenen Datentraegerbereinigung:
+      StateFlagsNNNN = 2 markiert einen Handler fuer "cleanmgr /sagerun:NNNN".
+      Die Markierungen werden vorher fuer alle Handler entfernt (Reste eines
+      frueheren Laufs) und danach wieder, damit kein spaeteres
+      "cleanmgr /sagerun" mit derselben Nummer unbemerkt mitraeumt. */
+  function cleanupModule(st) {
+    const sel = Catalog.CLEANUP.filter((c) => st.cleanup.selected.includes(c.id));
+    const timeout = Math.max(60, (st.cleanup.timeoutMin || 30) * 60);
+    let s = banner('Raeumt am Ende mit der Windows-Datentraegerbereinigung auf.', st.meta.name);
+    s += bootstrapHeader('Clear-Disk');
+    s += toCRLF(`
+$handlers = @(
+${psArray(sel.map((c) => c.id), 4)}
+)
+$timeout = ${timeout}
+$run = 42
+$flag = 'StateFlags{0:D4}' -f $run
+$root = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VolumeCaches'
+$cleanmgr = Join-Path $env:windir 'System32\\cleanmgr.exe'
+if (-not (Test-Path -LiteralPath $cleanmgr)) { throw 'cleanmgr.exe ist nicht vorhanden.' }
+
+$drive = New-Object System.IO.DriveInfo ($env:SystemDrive)
+$before = $drive.AvailableFreeSpace
+
+# Alte Markierungen entfernen, dann die gewaehlten Handler markieren
+Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue | ForEach-Object {
+    Remove-ItemProperty -LiteralPath $_.PSPath -Name $flag -ErrorAction SilentlyContinue
+}
+$marked = 0
+foreach ($h in $handlers) {
+    $key = Join-Path $root $h
+    if (-not (Test-Path -LiteralPath $key)) {
+        Write-Log ('Nicht vorhanden auf diesem System: ' + $h)
+        continue
+    }
+    try {
+        New-ItemProperty -LiteralPath $key -Name $flag -PropertyType DWord -Value 2 -Force -ErrorAction Stop | Out-Null
+        $marked++
+    } catch { Write-Log ('Nicht markiert: {0} ({1})' -f $h, $_.Exception.Message) -Level Warn }
+}
+Write-Log ('Bereinigung: {0} von {1} Bereichen, freier Speicher vorher {2:n2} GB' -f $marked, $handlers.Count, ($before / 1GB))
+
+$timedOut = $false
+try {
+    if ($marked -gt 0) {
+        $p = Start-Process -FilePath $cleanmgr -ArgumentList ('/sagerun:' + $run) -WindowStyle Hidden -PassThru -ErrorAction Stop
+        if (-not $p.WaitForExit($timeout * 1000)) {
+            $timedOut = $true
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+} finally {
+    Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue | ForEach-Object {
+        Remove-ItemProperty -LiteralPath $_.PSPath -Name $flag -ErrorAction SilentlyContinue
+    }
+}
+
+# DriveInfo fragt den freien Platz bei jedem Zugriff neu ab
+$freed = $drive.AvailableFreeSpace - $before
+Write-Log ('Freier Speicher nachher {0:n2} GB, gewonnen {1:n2} GB' -f ($drive.AvailableFreeSpace / 1GB), ([math]::Max(0, $freed) / 1GB))
+if ($timedOut) { throw ('Datentraegerbereinigung nach {0} Minuten abgebrochen.' -f [int]($timeout / 60)) }
+Write-Log 'Abschlussbereinigung abgeschlossen.'
 `);
     return s;
   }
@@ -4367,6 +4452,7 @@ Write-Host ''
     if (all.has('Restore-Profile-P1.ps1')) add(inst + '/Modules/Restore-Profile-P1.ps1', profileModule(st, 'setup'));
     if (all.has('Restore-Profile.ps1')) add(inst + '/Modules/Restore-Profile.ps1', profileModule(st, 'firstlogon'));
     if (all.has('Restore-EdgeBackup.ps1')) add(inst + '/Modules/Restore-EdgeBackup.ps1', edgeModule(st));
+    if (all.has('Clear-Disk.ps1')) add(inst + '/Modules/Clear-Disk.ps1', cleanupModule(st));
 
     /*  Edge-Profil-Backups: die Archive unveraendert, dazu das Skript zum
         Zurueckspielen und backups.json. Fehlt ein Archiv (Projektdatei geladen),

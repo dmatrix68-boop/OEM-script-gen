@@ -60,7 +60,7 @@ unpack the ZIP and open `index.html`. Inside the package the screenshots are lin
   (products, languages, channel) and a check for unattended installation. Runs in
   phase 2 by default, because the Deployment Tool downloads the installation files
   from the network.
-* **System tweaks** – around 90 settings for Explorer, taskbar and Start menu, privacy,
+* **System tweaks** – more than 100 settings for Explorer, taskbar and Start menu, privacy,
   AI features (Copilot, Recall, Click to Do, Paint, Notepad, Edge, Chrome), Edge policies,
   system, Windows Update and network – many of them from the tweak catalogue of
   [FluentCleaner](https://github.com/builtbybel/FluentCleaner). User-scoped values are written to `C:\Users\Default\NTUSER.DAT` in phase 1
@@ -71,6 +71,9 @@ unpack the ZIP and open `index.html`. Inside the package the screenshots are lin
   instead of – as with `reg import` as SYSTEM – the SYSTEM profile; `HKCR` becomes
   `HKLM\SOFTWARE\Classes`, `HKEY_USERS` is skipped.
 * **Bloatware** – pick pre-installed AppX packages, provisioning removal included.
+* **Final cleanup** – cleans up with the Windows Disk Cleanup at the end of phase 2
+  (`cleanmgr /sagerun`): temporary setup files, Delivery Optimization, Windows Update Cleanup and more,
+  selected after FluentCleaner's `Winsys.ini`. User data stays untouched.
 * **Windows components** – turn on Windows Sandbox, Hyper-V, WSL, .NET 3.5, OpenSSH,
   RSAT and other features along the way (see below).
 * **Drivers** – install unpacked drivers with `pnputil` or load them in Windows
@@ -586,7 +589,7 @@ sources/$OEM$/  or  $OEM$/
     │                                       Install-Features, Install-Office,
     │                                       Install-Apps, Install-Files-P1/P2,
     │                                       Restore-Profile, Restore-EdgeBackup,
-    │                                       Invoke-Custom
+    │                                       Invoke-Custom, Clear-Disk
     ├── EdgeBackup/                        Edge profile backups and Restore-EdgeProfile.ps1
     ├── Office/Configuration.xml
     ├── Apps/  Paketliste.csv, packages.json, *.ubundle
