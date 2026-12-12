@@ -222,7 +222,7 @@ vorhanden ist. Fehlt es, meldet die Zusammenfassung einen Fehler.</p>`
     tweaks: {
       title: 'System-Tweaks',
       html: `
-<p>Rund 90 Einstellungen zu Explorer, Taskleiste und Startmenü, Datenschutz, KI-Funktionen, Edge, System, Windows Update
+<p>Über 100 Einstellungen zu Explorer, Taskleiste und Startmenü, Datenschutz, KI-Funktionen, Edge, System, Windows Update
 und Netzwerk – per Klick an- und abwählbar. Viele davon stammen aus dem Tweak-Katalog von
 <a href="https://github.com/builtbybel/FluentCleaner" target="_blank" rel="noopener">FluentCleaner</a>.
 Die Tweaks sind nach Kategorien gruppiert; neben jeder Überschrift steht, wie viele davon gewählt sind. Jede Kachel
@@ -264,6 +264,19 @@ Profil von SYSTEM. Jeder Eintrag lässt sich einzeln abwählen; Hinweise (übers
 <code>REG_BINARY</code> geschrieben werden) stehen über der Tabelle. Das Löschen sehr weit oben liegender Schlüssel
 (etwa <code>[-HKEY_LOCAL_MACHINE\SOFTWARE]</code>) verweigert der Import. Eine Datei gleichen Namens ersetzt die
 vorherige; die Werte stehen in der Projektdatei.</p>
+
+<h3>Abschlussbereinigung</h3>
+<p>Ganz am Ende von Phase 2 – nach Anwendungen, Office und eigenen Befehlen – räumt das Modul
+<code>Clear-Disk.ps1</code> mit der Datenträgerbereinigung von Windows auf. Gewählt werden die Bereiche, die auch
+<i>Datenträgerbereinigung</i> und <i>Speicheroptimierung</i> kennen (Handler unter
+<code>HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VolumeCaches</code>), etwa temporäre Setup-Dateien,
+Übermittlungsoptimierung oder die Windows Update-Bereinigung. Das Modul markiert sie für
+<code>cleanmgr /sagerun:42</code>, startet die Bereinigung und entfernt die Markierungen danach wieder. Im Protokoll
+steht, wie viel Platz frei wurde. Bereiche, die es auf dem System nicht gibt, werden übersprungen.</p>
+<p>Papierkorb, Downloads, Miniaturansichten und Browser-Cache stehen bewusst nicht zur Wahl: Das sind Benutzerdaten.
+Die Windows Update-Bereinigung kann einige Minuten dauern; nach der Zeitgrenze wird abgebrochen und ein Fehler gemeldet.
+Die Abschlussbereinigung läuft unabhängig vom Schalter <b>Modul aktiv</b> der Tweaks. Die Auswahl folgt der Datei
+<code>Winsys.ini</code> von FluentCleaner.</p>
 
 <h3>Tipps</h3>
 <ul>
@@ -996,7 +1009,7 @@ present. If it is missing, the summary reports an error.</p>`
     tweaks: {
       title: 'System tweaks',
       html: `
-<p>About 90 settings for Explorer, taskbar and Start menu, privacy, AI features, Edge, system, Windows Update and
+<p>More than 100 settings for Explorer, taskbar and Start menu, privacy, AI features, Edge, system, Windows Update and
 network – switched on and off with a click. Many of them come from the tweak catalogue of
 <a href="https://github.com/builtbybel/FluentCleaner" target="_blank" rel="noopener">FluentCleaner</a>. The tweaks are grouped by category;
 next to each heading you see how many of them are selected. Each card shows description and particulars.</p>
@@ -1035,6 +1048,18 @@ the SYSTEM profile. Every entry can be deselected on its own; notes (skipped hiv
 <code>REG_BINARY</code>) appear above the table. The import refuses to delete keys very high up (such as
 <code>[-HKEY_LOCAL_MACHINE\SOFTWARE]</code>). A file with the same name replaces the previous one; the values are
 stored in the project file.</p>
+
+<h3>Final cleanup</h3>
+<p>At the very end of phase 2 – after applications, Office and custom commands – the module <code>Clear-Disk.ps1</code>
+cleans up with the Windows Disk Cleanup. You choose the areas that <i>Disk Cleanup</i> and <i>Storage Sense</i> know as
+well (handlers under <code>HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VolumeCaches</code>), such as
+temporary setup files, Delivery Optimization or the Windows Update Cleanup. The module marks them for
+<code>cleanmgr /sagerun:42</code>, runs the cleanup and removes the marks again afterwards. The log shows how much space
+was freed. Areas that do not exist on the system are skipped.</p>
+<p>Recycle Bin, Downloads, thumbnails and browser cache are deliberately not offered: they are user data. The Windows
+Update Cleanup can take several minutes; once the time limit is reached it is stopped and an error is reported. The final
+cleanup runs independently of the tweaks' <b>Module active</b> switch. The selection follows FluentCleaner's
+<code>Winsys.ini</code>.</p>
 
 <h3>Tips</h3>
 <ul>

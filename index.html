@@ -305,6 +305,26 @@
           <input type="file" id="regInput" accept=".reg" multiple hidden>
         </div>
       </div>
+
+      <div class="panel">
+        <h3 data-i18n="abschlussbereinigung">Abschlussbereinigung</h3>
+        <p class="hint" data-i18n="abschlussbereinigung-hinweis">Räumt ganz am Ende von Phase 2 mit der Datenträgerbereinigung von Windows auf
+        (<code>cleanmgr /sagerun</code>) – nach allen Installationen und Updates. Benutzerdaten wie Papierkorb und Downloads bleiben unberührt.
+        Läuft unabhängig vom Schalter „Modul aktiv“ der Tweaks.</p>
+        <div class="row wrap">
+          <label class="chk"><input type="checkbox" id="cleanupEnabled"> <span data-i18n="abschlussbereinigung-ausfuehren">Abschlussbereinigung ausführen</span></label>
+          <label class="field">
+            <span><span data-i18n="zeitgrenze-minuten">Zeitgrenze (Minuten)</span></span>
+            <input type="number" id="cleanupTimeout" min="5" max="240" value="30">
+          </label>
+        </div>
+        <div class="toolbar">
+          <span class="spacer"></span>
+          <button class="btn small" id="btnCleanupRec" data-i18n="empfehlung-waehlen">Empfehlung wählen</button>
+          <button class="btn small" id="btnCleanupNone" data-i18n="auswahl-leeren">Auswahl leeren</button>
+        </div>
+        <div id="cleanupList" class="tweaks"></div>
+      </div>
     </section>
 
     <!-- BLOATWARE -->

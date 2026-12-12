@@ -13,7 +13,10 @@
             selbst neu - ein Wert im Default-Profil wird dabei ueberschrieben.
             Die user-Werte werden deshalb zusaetzlich per RunOnce bei der ersten
             Anmeldung gesetzt, danach startet der Explorer neu (wie im Generator
-            von Christoph Schneegans, Optimizations.cs). */
+            von Christoph Schneegans, Optimizations.cs).
+   group:   Tweaks derselben Gruppe schreiben denselben Wert mit verschiedenen
+            Inhalten - die Oberflaeche laesst nur einen davon zu, und im
+            Skript gewinnt der zuletzt gewaehlte. */
 (function (global) {
   'use strict';
 
@@ -70,8 +73,14 @@
     /* SearchboxTaskbarMode: 0 = ausgeblendet, 1 = nur Symbol, 2 = Suchfeld, 3 = Symbol mit Beschriftung */
     { id: 'taskbarSearch', cat: 'Taskleiste', label: 'Suchfeld ausblenden (nur Symbol)',
       desc: 'Wird bei der ersten Anmeldung jedes Benutzers gesetzt – der Explorer startet dabei einmal kurz neu',
-      perUser: true,
+      perUser: true, group: 'taskbarSearch',
       reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Search', name: 'SearchboxTaskbarMode', type: 'DWord', value: 1 }] },
+    /*  Aus FluentCleaner (zweite Uebernahme, Dezember 2026), wie die weiteren
+        Eintraege mit diesem Vermerk. */
+    { id: 'taskbarSearchHide', cat: 'Taskleiste', label: 'Suche ganz ausblenden (auch kein Symbol)',
+      desc: 'Die Suche bleibt über das Startmenü und Win+S erreichbar. Wird bei der ersten Anmeldung jedes Benutzers gesetzt – der Explorer startet dabei einmal kurz neu',
+      perUser: true, group: 'taskbarSearch',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Search', name: 'SearchboxTaskbarMode', type: 'DWord', value: 0 }] },
     { id: 'taskbarWidgets', cat: 'Taskleiste', label: 'Widgets ausblenden',
       reg: [
         { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'TaskbarDa', type: 'DWord', value: 0 },
@@ -96,6 +105,10 @@
       reg: [
         { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Start', name: 'RightCompanionToggledOpen', type: 'DWord', value: 0 },
         { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Start\\Companions\\Microsoft.YourPhone_8wekyb3d8bbwe', name: 'IsEnabled', type: 'DWord', value: 0 }] },
+    /* FluentCleaner, zweite Uebernahme. Richtlinie: 1 = anzeigen, 2 = ausblenden */
+    { id: 'startMostUsed', cat: 'Taskleiste', label: 'Startmenü: „Meistverwendet“ immer anzeigen',
+      desc: 'Als Richtlinie gesetzt – der Schalter in den Einstellungen ist dann gesperrt',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer', name: 'ShowOrHideMostUsedApps', type: 'DWord', value: 1 }] },
 
     /* ---------- Datenschutz ---------- */
     { id: 'telemetry', cat: 'Datenschutz', label: 'Telemetrie auf Minimum setzen', desc: 'AllowTelemetry = 0 (Security)',
@@ -150,6 +163,14 @@
         { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\InputPersonalization', name: 'AllowInputPersonalization', type: 'DWord', value: 0 }] },
     { id: 'findMyDevice', cat: 'Datenschutz', label: '„Mein Gerät suchen“ deaktivieren',
       reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\FindMyDevice', name: 'AllowFindMyDevice', type: 'DWord', value: 0 }] },
+    /* FluentCleaner, zweite Uebernahme */
+    { id: 'lockSlideshow', cat: 'Datenschutz', label: 'Diashow auf dem Sperrbildschirm aus',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', name: 'SlideshowEnabled', type: 'DWord', value: 0 }] },
+    { id: 'narratorOnline', cat: 'Datenschutz', label: 'Sprachausgabe (Narrator): keine Onlinedienste',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Narrator\\NoRoam', name: 'OnlineServicesEnabled', type: 'DWord', value: 0 }] },
+    { id: 'settingsHome', cat: 'Datenschutz', label: 'Einstellungen-App ohne Startseite',
+      desc: 'Öffnet direkt bei „System“, ohne Empfehlungskarten. SettingsPageVisibility ist eine Liste – eine dort schon stehende wird ersetzt',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer', name: 'SettingsPageVisibility', type: 'String', value: 'hide:home' }] },
 
     /* ---------- KI ---------- */
     { id: 'copilotOff', cat: 'KI', label: 'Windows Copilot per Richtlinie abschalten',
@@ -179,6 +200,18 @@
         ['HelpMeWriteSettings', 2], ['HistorySearchSettings', 2], ['AutofillPredictionSettings', 2], ['CreateThemesSettings', 2],
         ['DevToolsGenAiSettings', 2], ['FindAndFillWithGeminiSettings', 2], ['TabCompareSettings', 2], ['VoiceTypingSettings', 2]].map(([n, v]) => (
         { scope: 'machine', path: 'SOFTWARE\\Policies\\Google\\Chrome', name: n, type: 'DWord', value: v })) },
+    /*  FluentCleaner, zweite Uebernahme. Nur wenn der Dienst existiert - ein
+        Start-Wert allein legte unter Services einen Dienst ohne Programm an. */
+    { id: 'aiFabricManual', cat: 'KI', label: 'KI-Dienst (WSAIFabricSvc) nur bei Bedarf starten',
+      desc: 'Starttyp „Manuell“ statt „Automatisch“. Funktionen, die ihn brauchen, starten ihn weiterhin selbst. Fehlt der Dienst, bleibt alles, wie es ist',
+      ps: [
+        "$svc = 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\WSAIFabricSvc'",
+        'if (Test-Path -LiteralPath $svc) {',
+        "    Set-ItemProperty -LiteralPath $svc -Name 'Start' -Type DWord -Value 3",
+        "    Write-Log 'WSAIFabricSvc: Starttyp Manuell'",
+        '} else {',
+        "    Write-Log 'WSAIFabricSvc ist nicht vorhanden - nichts zu tun.'",
+        '}'].join('\n') },
 
     /* ---------- Edge (Richtlinien) ---------- */
     /*  Frueher ein Tweak "edgePolicies" - loadProject() ersetzt ihn durch beide. */
@@ -211,6 +244,9 @@
     { id: 'edgeSignin', cat: 'Edge', label: 'Edge: Anmeldung im Browser verbieten',
       desc: 'Ohne Anmeldung gibt es keine Konto-Synchronisierung – nicht zusammen mit Edge-Profil-Backups verwenden',
       reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'BrowserSignin', type: 'DWord', value: 0 }] },
+    /* FluentCleaner, zweite Uebernahme */
+    { id: 'edgeGamerMode', cat: 'Edge', label: 'Edge: Gamer Mode aus',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Edge', name: 'GamerModeEnabled', type: 'DWord', value: 0 }] },
 
     /* ---------- System ---------- */
     { id: 'longPaths', cat: 'System', label: 'Lange Pfade (>260 Zeichen) aktivieren',
@@ -290,6 +326,40 @@
         { scope: 'user', path: 'System\\GameConfigStore', name: 'GameDVR_Enabled', type: 'DWord', value: 0 },
         { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR', name: 'AppCaptureEnabled', type: 'DWord', value: 0 },
         { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR', name: 'AllowGameDVR', type: 'DWord', value: 0 }] },
+    /* FluentCleaner, zweite Uebernahme */
+    { id: 'gameBar', cat: 'System', label: 'Spieleleiste (Win+G) aus',
+      desc: 'Kein Overlay per Win+G und kein Hinweis beim Spielstart; der Spielmodus bleibt',
+      reg: [
+        { scope: 'user', path: 'Software\\Microsoft\\GameBar', name: 'UseNexusForGameBarEnabled', type: 'DWord', value: 0 },
+        { scope: 'user', path: 'Software\\Microsoft\\GameBar', name: 'ShowStartupPanel', type: 'DWord', value: 0 }] },
+    { id: 'visualPerf', cat: 'System', label: 'Visuelle Effekte auf Leistung trimmen',
+      desc: 'Ohne Fenster-, Taskleisten- und Peek-Animationen und ohne Fensterinhalt beim Ziehen – praktisch für VMs und schwache Geräte',
+      reg: [
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects', name: 'VisualFXSetting', type: 'DWord', value: 3 },
+        { scope: 'user', path: 'Control Panel\\Desktop\\WindowMetrics', name: 'MinAnimate', type: 'String', value: '0' },
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'TaskbarAnimations', type: 'DWord', value: 0 },
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\DWM', name: 'EnableAeroPeek', type: 'DWord', value: 0 },
+        { scope: 'user', path: 'Control Panel\\Desktop', name: 'DragFullWindows', type: 'String', value: '0' }] },
+    { id: 'snapLayouts', cat: 'System', label: 'Andocklayouts beim Ziehen und am Maximieren-Knopf aus',
+      desc: 'Keine Layoutleiste am oberen Bildschirmrand und kein Flyout über dem Maximieren-Knopf; Andocken an Rand und Ecke bleibt',
+      reg: [
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'EnableSnapBar', type: 'DWord', value: 0 },
+        { scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'EnableSnapAssistFlyout', type: 'DWord', value: 0 }] },
+    { id: 'snapAssist', cat: 'System', label: 'Nach dem Andocken keine anderen Fenster vorschlagen',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced', name: 'SnapAssist', type: 'DWord', value: 0 }] },
+    /* Richtlinie: 1 = alle Tabs, 2 = fuenf, 3 = drei, 4 = nur Fenster */
+    { id: 'altTabTabs', cat: 'System', label: 'Alt+Tab ohne Browser-Registerkarten',
+      desc: 'Nur geöffnete Fenster, keine Edge-Registerkarten',
+      reg: [{ scope: 'user', path: 'Software\\Policies\\Microsoft\\Windows\\Explorer', name: 'MultiTaskingAltTabFilter', type: 'DWord', value: 4 }] },
+    { id: 'noLockScreen', cat: 'System', label: 'Sperrbildschirm überspringen (direkt zur Anmeldung)',
+      desc: 'Microsoft dokumentiert die Richtlinie nur für Enterprise und Education – auf anderen Editionen kann sie wirkungslos sein',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization', name: 'NoLockScreen', type: 'DWord', value: 1 }] },
+    { id: 'storageSenseOff', cat: 'System', label: 'Speicheroptimierung (Storage Sense) aus',
+      desc: 'Leert Papierkorb und Downloads nicht mehr nach Zeitplan. Als Richtlinie gesetzt – der Schalter in den Einstellungen ist dann gesperrt',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\StorageSense', name: 'AllowStorageSenseGlobal', type: 'DWord', value: 0 }] },
+    { id: 'notifyBanners', cat: 'System', label: 'Benachrichtigungsbanner aus',
+      desc: 'Meldungen landen nur noch still in der Mitteilungszentrale – auch die Abschlussmeldung des OEM-Setups',
+      reg: [{ scope: 'user', path: 'Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications', name: 'ToastEnabled', type: 'DWord', value: 0 }] },
 
     /* ---------- Windows Update ---------- */
     { id: 'noDriversWU', cat: 'Windows Update', label: 'Keine Treiber über Windows Update',
@@ -309,6 +379,15 @@
       reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization', name: 'DODownloadMode', type: 'DWord', value: 0 }] },
     { id: 'deviceMetadata', cat: 'Windows Update', label: 'Gerätesymbole und -infos nicht aus dem Internet laden',
       reg: [{ scope: 'machine', path: 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Device Metadata', name: 'PreventDeviceMetadataFromNetwork', type: 'DWord', value: 1 }] },
+    /* FluentCleaner, zweite Uebernahme */
+    { id: 'wuPauseLong', cat: 'Windows Update', label: 'Lange Pausezeiträume für Updates anbieten',
+      desc: 'Die Einstellungen bieten dann wieder mehr als eine Woche Pause an',
+      reg: [
+        { scope: 'machine', path: 'SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings', name: 'FlightSettingsMaxPauseDays', type: 'DWord', value: 36500 },
+        { scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate', name: 'SetDisablePauseUXAccess', type: 'DWord', value: 0 }] },
+    { id: 'wuNoScheduledReboot', cat: 'Windows Update', label: 'Kein automatischer Neustart zur geplanten Zeit',
+      desc: 'Richtlinie „Immer automatisch zur geplanten Zeit neu starten“ ausgeschaltet',
+      reg: [{ scope: 'machine', path: 'SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU', name: 'AlwaysAutoRebootAtScheduledTime', type: 'DWord', value: 0 }] },
 
     /* ---------- Netzwerk / Remote ---------- */
     { id: 'rdpOn', cat: 'Netzwerk', label: 'Remotedesktop aktivieren (inkl. Firewallregel)',
@@ -370,7 +449,25 @@
     { id: 'Microsoft.Windows.DevHome', name: 'Dev Home', rec: true },
     { id: 'Microsoft.OneDriveSync', name: 'OneDrive Sync (Store)', rec: false },
     { id: 'Microsoft.Family', name: 'Family Safety', rec: true },
-    { id: 'Microsoft.WindowsFamilySafety', name: 'Family (neu)', rec: true }
+    { id: 'Microsoft.WindowsFamilySafety', name: 'Family (neu)', rec: true },
+    /*  Ab hier aus FluentCleaner (Plugins/Apps/AppRules.ini, "Apps put there
+        to advertise"). Die Apps der Werbepartner legt Windows ueber die
+        Consumer Features als Platzhalter an; meist aeltere Builds. */
+    { id: 'Microsoft.BingFinance', name: 'Finanzen (MSN)', rec: true },
+    { id: 'Microsoft.BingSports', name: 'Sport (MSN)', rec: true },
+    { id: 'Microsoft.Wallet', name: 'Wallet', rec: true },
+    { id: 'Microsoft.Microsoft3DViewer', name: '3D-Viewer', rec: true },
+    { id: 'Microsoft.MSPaint', name: 'Paint 3D', rec: true },
+    { id: 'Microsoft.3DBuilder', name: '3D Builder', rec: true },
+    { id: 'Microsoft.Office.OneNote', name: 'OneNote für Windows 10', rec: false },
+    { id: 'SpotifyAB.SpotifyMusic', name: 'Spotify', rec: true },
+    { id: 'Disney.37853FC22B2CE', name: 'Disney+', rec: true },
+    { id: 'AmazonVideo.PrimeVideo', name: 'Prime Video', rec: true },
+    { id: 'BytedancePte.Ltd.TikTok', name: 'TikTok', rec: true },
+    { id: 'Facebook.Facebook', name: 'Facebook', rec: true },
+    { id: 'Facebook.InstagramBeta', name: 'Instagram', rec: true },
+    { id: 'king.com.CandyCrushSaga', name: 'Candy Crush Saga', rec: true },
+    { id: 'king.com.CandyCrushSodaSaga', name: 'Candy Crush Soda Saga', rec: true }
   ];
 
   /* Paketmanager, die aus UniGetUI-Bundles kommen können */
@@ -483,6 +580,44 @@
       label: 'XPS-Viewer', net: true }
   ];
 
+  /*  Abschlussbereinigung: Handler der Windows-Datentraegerbereinigung unter
+      HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches.
+      Jeder Handler raeumt selbst auf - dieselben, die Datentraegerbereinigung
+      und Speicheroptimierung aufrufen. Auswahl nach Winsys.ini von
+      FluentCleaner; Benutzerdaten (Papierkorb, Downloads, Miniaturansichten,
+      Browser-Cache) bleiben bewusst draussen. id = Name des Handlers. */
+  const CLEANUP = [
+    { id: 'Temporary Setup Files', label: 'Temporäre Windows-Setup-Dateien', rec: true,
+      desc: '$Windows.~BT und $Windows.~WS, Reste der Installation.' },
+    { id: 'Temporary Files', label: 'Temporäre Dateien', rec: true,
+      desc: 'Was länger als eine Woche in den Temp-Ordnern liegt.' },
+    { id: 'Delivery Optimization Files', label: 'Übermittlungsoptimierung', rec: true,
+      desc: 'Zwischenspeicher der Update-Downloads.' },
+    { id: 'Update Cleanup', label: 'Windows Update-Bereinigung', rec: true,
+      desc: 'Ersetzte Updates im Komponentenspeicher. Installierte Updates lassen sich danach nicht mehr deinstallieren. Kann einige Minuten dauern.' },
+    { id: 'Upgrade Discarded Files', label: 'Beim Upgrade verworfene Dateien', rec: true },
+    { id: 'Windows Error Reporting Files', label: 'Windows-Fehlerberichte', rec: true },
+    { id: 'Old ChkDsk Files', label: 'Alte Chkdsk-Dateien', rec: true },
+    { id: 'Windows Defender', label: 'Microsoft Defender: nicht mehr benötigte Dateien', rec: true,
+      desc: 'Der Schutz selbst bleibt unberührt.' },
+    { id: 'RetailDemo Offline Content', label: 'Inhalte des Vorführmodus (Retail Demo)', rec: true },
+    { id: 'System error memory dump files', label: 'Speicherabbilder nach Systemfehlern', rec: true },
+    { id: 'System error minidump files', label: 'Minidumps nach Systemfehlern', rec: true },
+    { id: 'Setup Log Files', label: 'Setup-Protokolle von Windows', rec: false,
+      desc: 'Nur nötig, um eine fehlgeschlagene Installation zu untersuchen.' },
+    { id: 'Windows Upgrade Log Files', label: 'Protokolle früherer Windows-Upgrades', rec: false },
+    { id: 'D3D Shader Cache', label: 'DirectX-Shader-Cache', rec: false,
+      desc: 'Wird beim nächsten Spielstart neu aufgebaut.' },
+    { id: 'Device Driver Packages', label: 'Ältere Treiberpakete', rec: false,
+      desc: 'Ein Treiber lässt sich danach nicht mehr auf die Vorversion zurücksetzen.' },
+    { id: 'Language Pack', label: 'Nicht verwendete Sprachressourcen', rec: false,
+      desc: 'Eine später hinzugefügte Sprache wird dann neu heruntergeladen.' },
+    { id: 'Windows ESD installation files', label: 'ESD-Installationsdateien („PC zurücksetzen“)', rec: false,
+      desc: 'Danach lädt „Diesen PC zurücksetzen“ Windows aus dem Internet.' },
+    { id: 'Previous Installations', label: 'Vorherige Windows-Installation (Windows.old)', rec: false,
+      desc: 'Entsteht, wenn auf eine Partition mit altem Windows installiert wurde. Danach gibt es kein Zurück zur alten Fassung.' }
+  ];
+
   const MANAGERS = {
     winget: {
       label: 'WinGet',
@@ -529,5 +664,5 @@
     { name: 'WiX Burn', re: /\.wixburn/, run: '/quiet /norestart' }
   ];
 
-  global.Catalog = { TWEAKS, BLOAT, FEATURES, MANAGERS, INSTALLERS, INSTALLER_TYPES };
+  global.Catalog = { TWEAKS, BLOAT, FEATURES, CLEANUP, MANAGERS, INSTALLERS, INSTALLER_TYPES };
 })(window);

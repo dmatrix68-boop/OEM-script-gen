@@ -55,6 +55,8 @@
         regFiles: []
       },
       bloat: { enabled: false, phase: 'setup', provisioned: true, selected: [] },
+      /* Abschlussbereinigung (cleanmgr /sagerun) am Ende von Phase 2 */
+      cleanup: { enabled: false, timeoutMin: 30, selected: Catalog.CLEANUP.filter((c) => c.rec).map((c) => c.id) },
       features: { enabled: false, phase: 'firstlogon', timeoutMin: 20, selected: [] },
       drivers: { enabled: false, phase: 'setup', timeoutMin: 10, items: [] },
       files: { items: [] },
@@ -165,6 +167,8 @@
     ['bloatEnabled', 'bloat.enabled', 'bool'],
     ['bloatPhase', 'bloat.phase', 'text'],
     ['bloatProvisioned', 'bloat.provisioned', 'bool'],
+    ['cleanupEnabled', 'cleanup.enabled', 'bool'],
+    ['cleanupTimeout', 'cleanup.timeoutMin', 'num'],
     ['featuresEnabled', 'features.enabled', 'bool'],
     ['featuresPhase', 'features.phase', 'text'],
     ['featuresTimeout', 'features.timeoutMin', 'num'],
@@ -743,6 +747,15 @@
         cb.addEventListener('change', () => {
           if (cb.checked) { if (!state.tweaks.selected.includes(t.id)) state.tweaks.selected.push(t.id); }
           else state.tweaks.selected = state.tweaks.selected.filter((x) => x !== t.id);
+          /* Varianten desselben Werts schliessen sich aus */
+          if (cb.checked && t.group) {
+            const rivals = Catalog.TWEAKS.filter((x) => x.group === t.group && x.id !== t.id).map((x) => x.id);
+            if (rivals.some((id) => state.tweaks.selected.includes(id))) {
+              state.tweaks.selected = state.tweaks.selected.filter((x) => !rivals.includes(x));
+              renderTweaks(); refresh();
+              return;
+            }
+          }
           lab.classList.toggle('sel', cb.checked);
           updateCount();
           refresh();
@@ -1134,6 +1147,34 @@
       wrap.appendChild(tw);
       box.appendChild(wrap);
     });
+  }
+
+  /* ---------------- Abschlussbereinigung ---------------- */
+
+  function renderCleanup() {
+    const box = $('#cleanupList');
+    if (!box) return;
+    box.innerHTML = '';
+    for (const c of Catalog.CLEANUP) {
+      const on = state.cleanup.selected.includes(c.id);
+      const lab = document.createElement('label');
+      lab.className = 'tweak' + (on ? ' sel' : '');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = on;
+      cb.addEventListener('change', () => {
+        if (cb.checked) { if (!state.cleanup.selected.includes(c.id)) state.cleanup.selected.push(c.id); }
+        else state.cleanup.selected = state.cleanup.selected.filter((x) => x !== c.id);
+        lab.classList.toggle('sel', cb.checked);
+        refresh();
+      });
+      const div = document.createElement('div');
+      div.innerHTML = '<div class="t"></div>' + (c.desc ? '<div class="d"></div>' : '');
+      div.querySelector('.t').textContent = T(c.label);
+      if (c.desc) div.querySelector('.d').textContent = T(c.desc);
+      lab.title = c.id;
+      lab.appendChild(cb); lab.appendChild(div);
+      box.appendChild(lab);
+    }
   }
 
   /* ---------------- Bloatware ---------------- */
@@ -2059,7 +2100,9 @@
       { on: state.profiles.enabled && Templates.activeProfiles(state).length > 0, k: T('Profile'), v: Templates.activeProfiles(state).length,
         d: T(Templates.moduleList(state, 'setup').some((m) => /Restore-Profile/.test(m[0])) ? 'Phase 1 + 2' : 'Phase 2') },
       { on: Templates.activeEdgeBackups(state).length > 0, k: T('Edge-Backups'), v: Templates.activeEdgeBackups(state).length,
-        d: T(state.edge.mode === 'firstlogon' ? 'Phase 2' : 'Verknüpfung') }
+        d: T(state.edge.mode === 'firstlogon' ? 'Phase 2' : 'Verknüpfung') },
+      { on: state.cleanup.enabled && state.cleanup.selected.length > 0, k: T('Bereinigung'), v: state.cleanup.selected.length,
+        d: T('Ende Phase 2') }
     ];
     cards.innerHTML = '';
     data.forEach((c) => {
@@ -2281,7 +2324,7 @@
   function renderAll() {
     syncInputs();
     I18n.apply();
-    renderApps(); renderTweaks(); renderBloat(); renderFeatures(); renderDrivers(); renderFiles(); renderProfiles(); renderEdge(); renderOfficeSummary(); renderUnattend();
+    renderApps(); renderTweaks(); renderCleanup(); renderBloat(); renderFeatures(); renderDrivers(); renderFiles(); renderProfiles(); renderEdge(); renderOfficeSummary(); renderUnattend();
     renderIsoSource();
     renderAnswerLists();
     refresh();
@@ -3644,6 +3687,12 @@
     $('#btnFeaturesNone').addEventListener('click', () => { state.features.selected = []; renderFeatures(); refresh(); });
     $('#bloatFilter').addEventListener('input', renderBloat);
     $('#btnBloatNone').addEventListener('click', () => { state.bloat.selected = []; renderBloat(); refresh(); });
+    $('#btnCleanupNone').addEventListener('click', () => { state.cleanup.selected = []; renderCleanup(); refresh(); });
+    $('#btnCleanupRec').addEventListener('click', () => {
+      state.cleanup.selected = Catalog.CLEANUP.filter((c) => c.rec).map((c) => c.id);
+      state.cleanup.enabled = true;
+      syncInputs(); renderCleanup(); refresh();
+    });
     $('#btnBloatRec').addEventListener('click', () => {
       Catalog.BLOAT.filter((b) => b.rec).forEach((b) => {
         if (!state.bloat.selected.includes(b.id)) state.bloat.selected.push(b.id);
