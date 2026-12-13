@@ -744,7 +744,7 @@ node tools/test-unattend.js
 ```
 
 The *Tests* workflow checks the generated PowerShell scripts on every push and pull request
-on a Windows runner: syntax and PSScriptAnalyzer under Windows PowerShell 5.1 and
+on a Windows runner: syntax under Windows PowerShell 5.1 and
 PowerShell 7, plus functional tests under 5.1 – the tweak module really writes the values
 from `samples/Beispiel.reg` into the registry (including the default profile) and reads them
 back, and `Diagnose.ps1` has to run through. Locally (only on a throwaway system, the tweaks
@@ -756,6 +756,17 @@ node tools/emit-scripts.js out
 
 ```bash
 powershell -ExecutionPolicy Bypass -File tools/test-powershell.ps1 -Root out -Functional
+```
+
+PSScriptAnalyzer runs as a separate *psscriptanalyzer* job over the generated scripts and
+`tools/*.ps1`: all default rules with severity Error and Warning, plus the syntax for
+Windows PowerShell 5.1 and PowerShell 7. Rules and justified exclusions are in
+`PSScriptAnalyzerSettings.psd1`; every finding fails the job and shows up as an annotation
+and as a table in the run summary. Locally (PSScriptAnalyzer 1.25 or newer, works on
+Linux too):
+
+```bash
+pwsh -Command "./tools/test-psscriptanalyzer.ps1 -Path out, tools"
 ```
 
 The ISO writer (`js/iso.js`) can be checked without a browser: the test tool builds a
@@ -801,8 +812,10 @@ tools/            check-escapes.js – checks the template literals for swallowe
                   sync-schneegans.js – compares with the original, generates resources.js
                   test-golden.js   – port against the C# original (golden/: harness, cases)
                   emit-scripts.js  – generates the scripts of several test profiles without a browser
-                  test-powershell.ps1 – checks them on Windows (syntax, PSScriptAnalyzer,
+                  test-powershell.ps1 – checks them on Windows (syntax,
                                      registry functional test, Diagnose.ps1)
+                  test-psscriptanalyzer.ps1 – PSScriptAnalyzer over the scripts and tools/
+                                     (rules: PSScriptAnalyzerSettings.psd1)
                   build-release.js – builds the release package
 docs/screenshots/ images for the README (not in the release package)
 docs/releases/    release notes per version

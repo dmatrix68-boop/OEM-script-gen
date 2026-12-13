@@ -762,7 +762,7 @@ node tools/test-unattend.js
 ```
 
 Die erzeugten PowerShell-Skripte prüft der Workflow *Tests* bei jedem Push und Pull
-Request auf einem Windows-Runner: Syntax und PSScriptAnalyzer unter Windows PowerShell 5.1
+Request auf einem Windows-Runner: Syntax unter Windows PowerShell 5.1
 und PowerShell 7, dazu Funktionstests unter 5.1 – das Tweak-Modul schreibt die Werte aus
 `samples/Beispiel.reg` wirklich in die Registry (auch ins Default-Profil) und liest sie
 zurück, `Diagnose.ps1` muss durchlaufen. Lokal (nur auf einem Wegwerf-System, die Tweaks
@@ -774,6 +774,17 @@ node tools/emit-scripts.js out
 
 ```bash
 powershell -ExecutionPolicy Bypass -File tools/test-powershell.ps1 -Root out -Functional
+```
+
+PSScriptAnalyzer läuft als eigener Job *psscriptanalyzer* über die erzeugten Skripte und
+`tools/*.ps1`: alle Standardregeln mit Schweregrad Error und Warning, dazu die Syntax für
+Windows PowerShell 5.1 und PowerShell 7. Regeln und begründete Ausnahmen stehen in
+`PSScriptAnalyzerSettings.psd1`; jeder Fund lässt den Job scheitern und erscheint als
+Annotation sowie als Tabelle in der Zusammenfassung des Laufs. Lokal (PSScriptAnalyzer 1.25
+oder neuer, läuft auch unter Linux):
+
+```bash
+pwsh -Command "./tools/test-psscriptanalyzer.ps1 -Path out, tools"
 ```
 
 Der ISO-Schreiber (`js/iso.js`) lässt sich ohne Browser prüfen: Das Testwerkzeug baut
@@ -820,8 +831,10 @@ tools/            check-escapes.js – prüft die Template-Literale auf verschlu
                   sync-schneegans.js – Abgleich mit dem Original, erzeugt resources.js
                   test-golden.js   – Port gegen das C#-Original (golden/: Harness, Fälle)
                   emit-scripts.js  – erzeugt die Skripte mehrerer Testprofile ohne Browser
-                  test-powershell.ps1 – prüft sie unter Windows (Syntax, PSScriptAnalyzer,
+                  test-powershell.ps1 – prüft sie unter Windows (Syntax,
                                      Registry-Funktionstest, Diagnose.ps1)
+                  test-psscriptanalyzer.ps1 – PSScriptAnalyzer über Skripte und tools/
+                                     (Regeln: PSScriptAnalyzerSettings.psd1)
                   build-release.js – schnürt das Release-Paket
 docs/screenshots/ Bilder für das README (nicht im Release-Paket)
 docs/releases/    Release-Notes je Version

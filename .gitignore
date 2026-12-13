@@ -5,3 +5,4 @@ dist/
 tools/golden/bin/
 tools/golden/obj/
 !samples/EdgeBackup_*.zip
+out/

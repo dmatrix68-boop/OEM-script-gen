@@ -1887,7 +1887,6 @@ $netOk          = $true
       s += toCRLF(APP_CACHE_INSTALL);
       s += toCRLF(`
 $CacheIds   = @(${cacheIds.map(psq).join(', ')})
-$OnlineOnly = ${pkgs.length - cacheIds.length}   # Pakete, die nur online gehen (andere Paketmanager, Store)
 $cacheReady = @($CacheIds | Where-Object { $c = Get-OemAppCache -Id $_; $c -and $c.Installable }).Count
 $fromCache  = 0
 if ($cacheReady) { Write-Log ('Offline-Cache: {0} von {1} WinGet-Paketen vorhanden.' -f $cacheReady, $CacheIds.Count) }
@@ -1895,6 +1894,7 @@ else { Write-Log ('Offline-Cache leer oder nicht mitgeliefert: ' + $CacheRoot) -
 `);
       if (opts.waitNetwork) s += toCRLF(`
 <# Liegt alles im Cache, genuegt ein kurzer Blick aufs Netzwerk. #>
+$OnlineOnly = ${pkgs.length - cacheIds.length}   # Pakete, die nur online gehen (andere Paketmanager, Store)
 $allCached = ($cacheReady -eq $CacheIds.Count -and $OnlineOnly -eq 0)
 $netOk = Wait-OemNetwork -TimeoutSeconds $(if ($allCached) { 30 } else { 600 })
 if (-not $netOk) {
