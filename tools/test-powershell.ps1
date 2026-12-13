@@ -7,7 +7,7 @@
     1. Syntax: jedes .ps1 mit dem PowerShell-Parser; UTF-8 mit BOM (ohne BOM
        liest Windows PowerShell 5.1 Umlaute als ANSI).
     2. autounattend.xml ist wohlgeformtes XML.
-    3. PSScriptAnalyzer, nur Schweregrad "Error" (wenn installiert).
+    3. PSScriptAnalyzer: eigener Job, siehe tools/test-psscriptanalyzer.ps1.
     3b. Update-AppCache.ps1 -ParseOnly: ein Manifest, wie "winget download" es
         ablegt, wird richtig ausgewertet (stille Schalter, Erfolgscodes,
         Abhaengigkeiten, ZIP mit eingebettetem Installer).
@@ -57,18 +57,6 @@ foreach ($x in @(Get-ChildItem -LiteralPath $Root -Recurse -Filter 'autounattend
     catch { Fail ('XML nicht wohlgeformt: ' + $x.FullName + ' - ' + $_.Exception.Message) }
 }
 
-# ---------- 3. PSScriptAnalyzer ----------
-if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
-    Import-Module PSScriptAnalyzer
-    $found = @(Invoke-ScriptAnalyzer -Path $Root -Recurse -Severity Error)
-    foreach ($r in $found) {
-        Fail ('PSScriptAnalyzer {0}: {1}:{2} {3}' -f $r.RuleName, $r.ScriptName, $r.Line, $r.Message)
-    }
-    Ok ('PSScriptAnalyzer: ' + $found.Count + ' Fehler')
-} else {
-    Write-Host 'PSScriptAnalyzer nicht installiert - uebersprungen.' -ForegroundColor Yellow
-}
-
 # ---------- 3b. Offline-Cache: Manifest auswerten ----------
 $cacheScript = @(Get-ChildItem -LiteralPath $Root -Recurse -Filter 'Update-AppCache.ps1' -File | Select-Object -First 1)
 if ($cacheScript.Count -eq 0) { Fail 'Update-AppCache.ps1 nicht gefunden' }
@@ -109,9 +97,9 @@ else {
 
 # ---------- 4. Funktionstests ----------
 if ($Functional) {
-    function Find-OemModule([string]$Profile, [string]$Name) {
+    function Find-OemModule([string]$ProfileDir, [string]$Name) {
         foreach ($base in @('sources\$OEM$', '$OEM$')) {
-            $p = Join-Path $Root (Join-Path $Profile (Join-Path $base ('$1\Install\Modules\' + $Name)))
+            $p = Join-Path $Root (Join-Path $ProfileDir (Join-Path $base ('$1\Install\Modules\' + $Name)))
             if (Test-Path -LiteralPath $p) { return $p }
         }
         return $null
@@ -285,19 +273,19 @@ if ($Functional) {
     }
 
     # 4d. Diagnose.ps1 darf nicht abbrechen
-    foreach ($profile in @('voll', 'standard')) {
+    foreach ($profileDir in @('voll', 'standard')) {
         $diag = $null
         foreach ($base in @('sources\$OEM$', '$OEM$')) {
-            $p = Join-Path $Root (Join-Path $profile (Join-Path $base '$1\Install\Diagnose.ps1'))
+            $p = Join-Path $Root (Join-Path $profileDir (Join-Path $base '$1\Install\Diagnose.ps1'))
             if (Test-Path -LiteralPath $p) { $diag = $p; break }
         }
-        if (-not $diag) { Fail ($profile + ': Diagnose.ps1 nicht gefunden'); continue }
+        if (-not $diag) { Fail ($profileDir + ': Diagnose.ps1 nicht gefunden'); continue }
         $out = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $diag 2>&1
         $text = ($out | Out-String)
         if ($text -match 'ParserError|Exception calling|is not recognized as the name of a cmdlet|CommandNotFoundException') {
-            Fail ($profile + ': Diagnose.ps1 meldet einen Skriptfehler')
+            Fail ($profileDir + ': Diagnose.ps1 meldet einen Skriptfehler')
             Write-Host $text
-        } else { Ok ($profile + ': Diagnose.ps1 laeuft durch') }
+        } else { Ok ($profileDir + ': Diagnose.ps1 laeuft durch') }
     }
 
     # 4e. Edge-Profil-Backup: samples\EdgeBackup_*.zip (Backslash-Eintraege wie

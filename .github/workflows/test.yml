@@ -5,8 +5,10 @@ name: Tests
 #   .reg-Import, Win-ProfileKit-Profile, Edge-Profil-Backups und Antwortdatei-Designer (Chromium ueber Playwright)
 # - golden: Antwortdatei-Designer (js/ug) gegen das C#-Original von
 #   cschneegans/unattend-generator auf dem Port-Stand - Byte fuer Byte
-# - powershell: die erzeugten Skripte auf einem Windows-Runner - Syntax und
-#   PSScriptAnalyzer unter Windows PowerShell 5.1 und PowerShell 7,
+# - psscriptanalyzer: die erzeugten Skripte und tools/*.ps1 mit PSScriptAnalyzer
+#   (Regeln: PSScriptAnalyzerSettings.psd1), Funde als Annotationen
+# - powershell: die erzeugten Skripte auf einem Windows-Runner - Syntax
+#   unter Windows PowerShell 5.1 und PowerShell 7,
 #   Funktionstests (Registry, Default-Profil, Diagnose.ps1, Edge-Backup) unter 5.1.
 on:
   push:
@@ -39,6 +41,28 @@ jobs:
           npx playwright install --with-deps chromium
       - run: node tools/test-unattend.js
 
+  psscriptanalyzer:
+    runs-on: ubuntu-latest
+    env:
+      PSSA_VERSION: '1.25.0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Skripte erzeugen
+        run: node tools/emit-scripts.js out
+      - name: PSScriptAnalyzer installieren
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable PSScriptAnalyzer | Where-Object Version -eq $env:PSSA_VERSION)) {
+            Set-PSRepository PSGallery -InstallationPolicy Trusted
+            Install-Module PSScriptAnalyzer -RequiredVersion $env:PSSA_VERSION -Scope CurrentUser -Force
+          }
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: ./tools/test-psscriptanalyzer.ps1 -Path out, tools -MinimumVersion $env:PSSA_VERSION
+
   powershell:
     runs-on: windows-latest
     steps:
@@ -48,13 +72,9 @@ jobs:
           node-version: 22
       - name: Skripte erzeugen
         run: node tools/emit-scripts.js out
-      - name: PowerShell 7 - Syntax und PSScriptAnalyzer
+      - name: PowerShell 7 - Syntax
         shell: pwsh
-        run: |
-          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
-            Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
-          }
-          ./tools/test-powershell.ps1 -Root out
+        run: ./tools/test-powershell.ps1 -Root out
       - name: Windows PowerShell 5.1 - Syntax und Funktionstests
         shell: powershell
         run: ./tools/test-powershell.ps1 -Root out -Functional
